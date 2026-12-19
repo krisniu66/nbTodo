@@ -2,124 +2,121 @@
 
 <h1>nbTodo</h1>
 
-<p><strong>一款极简、零依赖、原生 iOS 风格的 Windows 桌面待办悬浮窗</strong></p>
+<p><strong>A minimalist, zero-dependency, iOS-styled floating todo widget for Windows</strong></p>
 
 <p>
   <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-007AFF?style=flat-square" alt="Platform" />
   <img src="https://img.shields.io/badge/Tech-WPF%20%2F%20.NET%204.x-5856D6?style=flat-square" alt="Tech" />
-  <img src="https://img.shields.io/badge/Size-~260%20KB%20单文件-34C759?style=flat-square" alt="Size" />
-  <img src="https://img.shields.io/badge/Dependencies-0%20第三方依赖-FF9500?style=flat-square" alt="Zero Dependencies" />
+  <img src="https://img.shields.io/badge/Size-~260%20KB%20Single%20EXE-34C759?style=flat-square" alt="Size" />
+  <img src="https://img.shields.io/badge/Dependencies-Zero-FF9500?style=flat-square" alt="Zero Dependencies" />
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-00C7BE?style=flat-square" alt="MIT License" />
   </a>
   <a href="https://github.com/krisniu66/nbTodo/issues">
-    <img src="https://img.shields.io/badge/Feedback-欢迎提%20Issue-FF2D55?style=flat-square" alt="Issues Welcome" />
+    <img src="https://img.shields.io/badge/Feedback-Issues%20Welcome-FF2D55?style=flat-square" alt="Issues Welcome" />
   </a>
 </p>
 
 <p>
-  <a href="#-界面预览">界面预览</a> ·
-  <a href="#-核心特性">核心特性</a> ·
-  <a href="#-快速开始与编译">快速开始</a> ·
-  <a href="#-路线图与想法征集">路线图</a> ·
-  <a href="#-欢迎提-issue--参与共建">欢迎提建议</a>
+  <a href="#-screenshots">Screenshots</a> ·
+  <a href="#-features">Features</a> ·
+  <a href="#-shortcuts">Shortcuts</a> ·
+  <a href="#-quick-start--build">Build from Source</a> ·
+  <a href="#-feedback--contributing">Feedback &amp; Contributing</a>
 </p>
 
 </div>
 
 ---
 
-## ✨ 为什么做 nbTodo？
+## ✨ Why nbTodo?
 
-平时在电脑上办公，只想安静地挂一张桌面待办浮窗：
-- 不想为了记几条任务装一个几百 MB、动辄弹广告和会员弹窗的 Electron 大软件；
-- 用 Excel 记待办又很难顺手实现「勾选自动记完成日期 + 随时手动改日期」；
-- 现成待办 App 大多不支持手动修改创建/完成日期，或者桌面挂件按钮杂乱容易误触。
+Most desktop todo apps are either 200 MB Electron wrappers packed with ads and logins, or they lock away creation/completion dates so you can't adjust them when backlogging work. Spreadsheets give you full control over dates and filtering, but automating checkmarks and static timestamps in Excel quickly turns messy.
 
-于是诞生了 **nbTodo** —— 基于 Windows 自带 `.NET Framework 4.x` WPF 打造的 **~260 KB 单文件原生小工具**。无需登录、无需联网、零外部依赖，数据纯本地 JSON 存放，还能随时一键导出 Excel 无乱码的 CSV。
+**nbTodo** is built to stay out of your way: a **~260 KB single-file native Windows app** compiled directly with Windows' built-in `.NET Framework 4.x` WPF compiler. No installer, no account, no third-party dependencies — just a clean iOS-inspired floating todo list with local JSON storage and one-click Excel-friendly CSV export.
 
 ---
 
-## 🖼 界面预览
+## 🖼 Screenshots
 
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/screenshots/full-dark.png" alt="完整模式 - 深色" width="100%" /><br />
-      <sub><b>完整模式（深色）</b> · 类 Excel 交互式表头筛选与排序</sub>
+      <img src="docs/screenshots/full-dark.png" alt="Full Mode - Dark" width="100%" /><br />
+      <sub><b>Full Mode (Dark)</b> · Excel-style interactive column headers &amp; project groups</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/screenshots/full-light.png" alt="完整模式 - 浅色" width="100%" /><br />
-      <sub><b>完整模式（浅色）</b> · iOS 分组卡片与圆形勾选框</sub>
+      <img src="docs/screenshots/full-light.png" alt="Full Mode - Light" width="100%" /><br />
+      <sub><b>Full Mode (Light)</b> · iOS inset grouped cards &amp; circular checkboxes</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/screenshots/compact-dark.png" alt="精简浮窗模式" width="66%" /><br />
-      <sub><b>精简浮窗模式</b> · 无任务栏占位、可折叠分组、一键锁定防误触</sub>
+      <img src="docs/screenshots/compact-dark.png" alt="Compact Floating Mode" width="66%" /><br />
+      <sub><b>Compact Floating Widget</b> · Hidden from taskbar, collapsible groups &amp; anti-misclick lock</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/screenshots/settings-dark.png" alt="iOS 风格设置面板" width="100%" /><br />
-      <sub><b>iOS 风格设置面板</b> · 外观跟随系统、多色板、开机自启</sub>
+      <img src="docs/screenshots/settings-dark.png" alt="iOS-Styled Settings" width="100%" /><br />
+      <sub><b>iOS-Styled Settings</b> · Follow system theme, color presets &amp; start with Windows</sub>
     </td>
   </tr>
 </table>
 
 ---
 
-## 🚀 核心特性
+## 🚀 Features
 
-### 1. 双模式零闪烁切换
-* **精简模式（桌面浮窗）**：
-  * 隐藏 Windows 底部任务栏图标，仅作为纯粹的桌面悬浮组件存在；
-  * 极简 4 图标顶栏（`展开完整模式` / `锁定防误触` / `置顶` / `折叠`），无多余底栏干扰；
-  * 仅显示**未完成任务**，按项目可折叠分组，勾选完成即自动记录当天日期并隐去（底部 4 秒可撤销防误点）；
-  * 支持**一键锁定防误触**：锁定时禁止拖动、禁止缩放、禁止误点勾选，同时仍支持滚轮浏览列表。
-* **完整模式（管理视图）**：
-  * 采用 Win32 原子 `SetWindowPos` 实现双模式位置与尺寸的一帧同步切换，告别闪跳；
-  * 各自独立记忆精简模式与完整模式的窗口位置和大小，支持四边自由拖拽缩放。
+### 1. Dual Modes with Flicker-Free Switching
+* **Compact Mode (Floating Widget)**:
+  * Automatically hides its Windows taskbar button so it lives purely as a calm desktop widget;
+  * Minimal 4-icon header (`Expand to Full` / `Lock` / `Always on Top` / `Collapse`) with zero footer clutter;
+  * Shows **unfinished tasks only**, grouped into collapsible project cards; checking a task records today's completion date and smoothly hides it (with a 4-second Undo bar);
+  * **One-click Lock (`🔓 / 🔒`)**: prevents accidental dragging, resizing, or clicking checkboxes while keeping mouse-wheel scrolling active.
+* **Full Mode (Management View)**:
+  * Atomic Win32 `SetWindowPos` moves and resizes in a single frame for flicker-free switching;
+  * Remembers independent window positions and dimensions for Compact and Full modes, with smooth 8-edge resizing.
 
-### 2. 类 Excel 交互式列头（零冗余工具栏）
-* **状态列头 (`○ ⌄`)**：点击直接下拉筛选「全部状态 / 仅未完成 / 仅已完成」；
-* **项目列头 (`项目 / 任务 ⌄`)**：点击按项目筛选，选中后列头自动高亮；
-* **日期列头 (`添加日期 ↑` / `完成日期`)**：点击即可切换排序字段与正序/倒序，默认**早期在上、已完成不置底**，勾选时原地打勾不跳行；
-* 顶栏集成实时搜索框与圆形 `+` 添加按钮（快捷键 `Ctrl + N`），有筛选生效时底栏自动出现一键「重置筛选」。
+### 2. Excel-Style Column Header Filtering & Sorting
+* **Status Column (`○ ⌄`)**: filter by All / Unfinished / Completed right from the checkbox header;
+* **Project Column (`项目 / 任务 ⌄`)**: filter by project with color indicators and live counts;
+* **Date Columns (`添加日期 ↑` / `完成日期`)**: click to toggle sorting by created or completed date (chronological earliest-first by default; completed tasks stay in place rather than jumping to the bottom);
+* Inline search bar and circular `+` modal trigger (`Ctrl + N`) integrated cleanly into the top bar, plus a one-click filter reset when any filter is active.
 
-### 3. 自动记录日期 + 随时手动修改
-* 添加任务自动填入当天为添加日期；勾选自动记录当天为完成日期、取消勾选自动清空；
-* 点击列表中的任意日期，弹出 iOS 圆形日历支持点选、快捷「今天 / 昨天 / 清除」或手输 `YYYY-MM-DD`；
-* 双击任务标题或点击 `✎` 可快速编辑任务内容、所属项目与双日期。
+### 3. Automatic & Editable Dates
+* Automatically records creation date on add and completion date on check (clears on uncheck);
+* Click any date to open a custom iOS-style circular calendar popover with `Today` / `Yesterday` / `Clear` shortcuts and direct `YYYY-MM-DD` manual input;
+* Double-click any task title (or click `✎`) to edit title, project, and both dates in one sheet.
 
-### 4. 原生 iOS 视觉体验与个性化设置（`⚙`）
-* **外观模式**：支持 `浅色` / `深色` / `自动（跟随 Windows 系统主题实时联动）`；
-* **个性配色**：内置 **7 种 iOS 系统强调色** + **6 种浅深自适应背景色调**；
-* **系统集成**：支持 **开机自动启动**（标准 `HKCU\...\Run` 无需管理员权限）、自定义关闭按钮 (`×`) 行为（最小化到任务栏 / 隐藏到托盘 / 直接退出）、45%–100% 透明度调节、单实例防多开唤醒。
+### 4. Apple HIG Visual Polish & System Integration (`⚙`)
+* **Appearance**: `Light`, `Dark`, or `Auto` (automatically follows Windows Dark/Light mode in real time);
+* **Color Customization**: 7 iOS system accent colors and 6 adaptive window background tints;
+* **System Options**: Start with Windows (`HKCU\...\Run`, no admin rights needed), customizable Close (`×`) behavior (`Minimize to Taskbar` / `Hide to Tray` / `Exit`), 45%–100% opacity slider, and single-instance wake support.
 
-### 5. 数据安全可控
-* 所有待办与配置实时原子写入同目录 `todos.json`（纯 UTF-8 可读中文，自动保留 `.bak` 备份）；
-* 一键导出带 UTF-8 BOM 的 `.csv` 表格，Microsoft Excel / WPS 直接打开零乱码。
+### 5. Local-First Storage & Excel Compatibility
+* Saved atomically to `todos.json` right next to `nbTodo.exe` (human-readable UTF-8 with automatic `.bak` backup);
+* One-click UTF-8 BOM `.csv` export that opens cleanly in Microsoft Excel and WPS without garbled characters.
 
 ---
 
-## ⌨️ 常用操作
+## ⌨️ Shortcuts
 
-| 操作 | 效果 |
+| Action | Effect |
 | :--- | :--- |
-| `Ctrl + N` | 完整模式下快速弹窗添加任务 |
-| 双击顶部标题栏 | 快速折叠为标题细条 / 展开恢复 |
-| 双击任务标题 | 打开任务编辑弹窗 |
-| 点击任意日期 | 打开圆形日历快速修改或清除日期 |
-| 点击列头 `○ ⌄` / `项目 ⌄` / `日期` | 像 Excel 一样就地筛选或切换排序 |
-| 精简模式点击 `🔓 / 🔒` | 开启或解除防误触锁定 |
-| `Esc` | 关闭当前弹出的日历、编辑或设置面板 |
+| `Ctrl + N` | Open the Add Task sheet in Full Mode |
+| Double-click title bar | Collapse window to a slim title strip / expand |
+| Double-click a task | Open the Edit Task sheet |
+| Click any date | Open calendar popover to edit or clear date |
+| Click column headers | Filter by status/project or toggle date sorting |
+| Click `🔓 / 🔒` in Compact Mode | Toggle anti-misclick lock |
+| `Esc` | Dismiss active calendar, edit sheet, or settings |
 
 ---
 
-## 🛠 快速开始与本地编译
+## 🛠 Quick Start & Build
 
-**零环境配置，无需安装 Visual Studio、.NET SDK 或任何 NuGet 依赖。**
+**No Visual Studio, no .NET SDK, and no NuGet packages required.**
 
-只要是 Windows 10 / 11，克隆仓库后运行一行命令即可在 1 秒内生成图标并编译出单文件 `nbTodo.exe`：
+On Windows 10 / 11, clone the repository and build the standalone executable in one second using the built-in .NET compiler:
 
 ```powershell
 git clone https://github.com/krisniu66/nbTodo.git
@@ -127,23 +124,23 @@ cd nbTodo
 powershell -ExecutionPolicy Bypass -File .\src\build.ps1
 ```
 
-编译完成后双击根目录生成的 `nbTodo.exe` 即可运行（数据文件 `todos.json` 会自动创建在同目录）。
+This generates the multi-resolution app icon and outputs `nbTodo.exe` in the project root. Double-click `nbTodo.exe` to run — `todos.json` will be created automatically in the same folder.
 
 <details>
-<summary>📂 查看项目源码结构（仅 4 个 C# 源文件）</summary>
+<summary>📂 Project Structure (4 pure C# source files)</summary>
 
 ```text
 nbTodo/
 ├── src/
-│   ├── Program.cs          # 程序入口与单实例唤醒
-│   ├── Models.cs           # 数据模型、原子 JSON 持久化、CSV 导出与开机自启管理
-│   ├── ThemeManager.cs     # iOS HIG 主题引擎、系统深浅联动与自定义控件模板
-│   ├── MainWindow.cs       # 双模式主窗口、Excel 表头筛选排序、日历与设置面板
-│   ├── app.manifest        # 高 DPI 清晰渲染清单
-│   └── build.ps1           # 一键绘制多分辨率图标并调用系统 csc.exe 编译
-├── docs/screenshots/       # README 展示截图
-├── .github/ISSUE_TEMPLATE/ # Issue 反馈模板
-├── .gitignore
+│   ├── Program.cs          # Entry point & single-instance wake handling
+│   ├── Models.cs           # Data models, atomic JSON store, CSV export & Windows startup helper
+│   ├── ThemeManager.cs     # iOS HIG palettes, live system theme detection & custom WPF styles
+│   ├── MainWindow.cs       # Dual-mode window, Excel-style column filters, calendar & Settings sheet
+│   ├── app.manifest        # High-DPI awareness manifest
+│   └── build.ps1           # Generates multi-res icon and compiles single-file nbTodo.exe via csc.exe
+├── docs/screenshots/       # Showcase screenshots
+├── .github/ISSUE_TEMPLATE/ # Issue templates
+├── LICENSE                 # MIT License
 └── README.md
 ```
 
@@ -151,24 +148,12 @@ nbTodo/
 
 ---
 
-## 🗺 路线图与想法征集
+## 💬 Feedback & Contributing
 
-我们希望 `nbTodo` 始终保持**轻量、克制、零负担**，以下方向正在评估中，欢迎在 Issue 里投票或说说你的使用场景：
+**nbTodo is actively refined around real daily desktop workflows — your feedback genuinely shapes it!**
 
-- [ ] 全局快捷键一键呼出 / 隐藏悬浮窗（如 `Alt + Space`）
-- [ ] 任务备注 / 截止提醒（可选保持极简不打扰）
-- [ ] 自定义数据文件目录（方便配合 OneDrive / 坚果云多电脑同步）
-- [ ] 导出 / 导入 JSON 备份与批量清理已完成任务
-- [ ] 发布 GitHub Releases 预编译单文件版本
+* 🐛 **Found a bug or DPI/multi-monitor quirk?** → [Open a Bug Report](https://github.com/krisniu66/nbTodo/issues/new?template=bug_report.md)
+* 💡 **Have an idea or UI nitpick?** → [Share a Suggestion](https://github.com/krisniu66/nbTodo/issues/new?template=feature_request.md) — even a tiny layout tweak or UX thought is welcome!
+* 🔧 **Want to contribute code?** The entire codebase is 4 dependency-free C# files that rebuild in 1 second with `.\src\build.ps1`. Forks and Pull Requests are always welcome.
 
----
-
-## 💬 欢迎提 Issue & 参与共建
-
-**这个项目正处于持续打磨期，每一条真实的使用反馈都非常宝贵！**
-
-* 🐛 **发现 Bug 或高分屏/多屏显示别扭？** → [提交 Bug 反馈](https://github.com/krisniu66/nbTodo/issues/new?template=bug_report.md)
-* 💡 **有更顺手的交互点子或 UI 吐槽？** → [提交功能建议 / 讨论](https://github.com/krisniu66/nbTodo/issues/new?template=feature_request.md)（哪怕只是觉得某个按钮位置别扭，也欢迎直接截图丢过来！）
-* 🔧 **想直接动手改代码？** 整个项目只有 4 个原生 C# 文件、零依赖，Fork 后运行 `.\src\build.ps1` 1 秒即可编译调试，非常欢迎提交 Pull Request！
-
-如果 `nbTodo` 让你的桌面清爽了一点，欢迎顺手点个 **⭐ Star** 支持一下！
+If **nbTodo** keeps your desktop a little calmer, consider giving it a **⭐ Star**!

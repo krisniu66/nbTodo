@@ -1,22 +1,22 @@
 ---
-name: 🐛 Bug 反馈
-about: 反馈异常崩溃、显示错位或交互问题
+name: 🐛 Bug Report
+about: Report a crash, layout glitch, or unexpected behavior
 title: "[Bug] "
 labels: bug
 ---
 
-### 问题描述
-<!-- 简要描述发生了什么问题，以及预期应该怎样 -->
+### Description
+<!-- Briefly describe what happened and what you expected -->
 
-### 复现步骤
-1. 打开 nbTodo（精简模式 / 完整模式）
-2. 点击 ...
-3. 出现 ...
+### Steps to reproduce
+1. Open nbTodo (Compact / Full mode)
+2. Click ...
+3. Observe ...
 
-### 环境信息
-- 系统版本：（例如 Windows 10 / Windows 11）
-- 显示器缩放比例：（例如 100% / 125% / 150%）
-- 是否多显示器：（是 / 否）
+### Environment
+- OS: (e.g. Windows 10 / Windows 11)
+- Display scaling: (e.g. 100% / 125% / 150%)
+- Multi-monitor setup: (Yes / No)
 
-### 截图或错误日志（可选）
-<!-- 如果同目录下生成了 error.log，可以粘贴相关内容或附带截图 -->
+### Screenshots or logs (optional)
+<!-- Attach screenshots or paste contents of error.log if generated -->

@@ -1,15 +1,15 @@
 ---
-name: 💡 功能建议 / UI 优化意见
-about: 分享你希望加入的小功能、交互改进或界面吐槽
-title: "[建议] "
+name: 💡 Feature Request / UI Suggestion
+about: Share a feature idea, workflow suggestion, or UI/UX nitpick
+title: "[Suggestion] "
 labels: enhancement
 ---
 
-### 你希望解决什么使用场景？
-<!-- 简单描述你平时使用桌面待办时遇到的不便，或希望 nbTodo 增加什么能力 -->
+### What workflow or problem would this improve?
+<!-- Briefly describe what feels inconvenient or what you'd like nbTodo to support -->
 
-### 理想的交互或样式
-<!-- 可以简单说说你心目中最顺手的操作方式，或者贴一张参考截图 -->
+### Proposed behavior or design
+<!-- Describe how you'd like it to work (feel free to attach a screenshot or sketch) -->
 
-### 其他补充
-<!-- 任何想法都欢迎，哪怕是一个小图标或文案的微调 -->
+### Additional context
+<!-- Any small detail or preference is welcome -->

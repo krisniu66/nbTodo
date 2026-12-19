@@ -9,6 +9,9 @@
   <img src="https://img.shields.io/badge/Tech-WPF%20%2F%20.NET%204.x-5856D6?style=flat-square" alt="Tech" />
   <img src="https://img.shields.io/badge/Size-~260%20KB%20单文件-34C759?style=flat-square" alt="Size" />
   <img src="https://img.shields.io/badge/Dependencies-0%20第三方依赖-FF9500?style=flat-square" alt="Zero Dependencies" />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-MIT-00C7BE?style=flat-square" alt="MIT License" />
+  </a>
   <a href="https://github.com/krisniu66/nbTodo/issues">
     <img src="https://img.shields.io/badge/Feedback-欢迎提%20Issue-FF2D55?style=flat-square" alt="Issues Welcome" />
   </a>

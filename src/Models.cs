@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Text;
 using System.Web.Script.Serialization;
+using Microsoft.Win32;
 
 namespace NbTodo
 {
@@ -320,6 +322,63 @@ namespace NbTodo
             }
             // UTF-8 with BOM so Microsoft Excel & WPS open Chinese characters cleanly
             File.WriteAllText(filePath, sb.ToString(), new UTF8Encoding(true));
+        }
+    }
+
+    /// <summary>
+    /// Standard HKCU Run registry helper for "Start with Windows" (zero admin required)
+    /// </summary>
+    public static class AutoStartManager
+    {
+        private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        private const string ValueName = "nbTodo";
+
+        public static string GetExecutablePath()
+        {
+            return Assembly.GetExecutingAssembly().Location;
+        }
+
+        public static bool IsEnabled()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RunKeyPath, false))
+                {
+                    if (key == null) return false;
+                    string val = key.GetValue(ValueName) as string;
+                    if (string.IsNullOrWhiteSpace(val)) return false;
+                    string cleaned = val.Trim().Trim('"');
+                    return string.Equals(cleaned, GetExecutablePath(), StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static bool SetEnabled(bool enable)
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RunKeyPath, true))
+                {
+                    if (key == null) return false;
+                    if (enable)
+                    {
+                        key.SetValue(ValueName, "\"" + GetExecutablePath() + "\"", RegistryValueKind.String);
+                    }
+                    else
+                    {
+                        key.DeleteValue(ValueName, false);
+                    }
+                    return true;
+                }
+            }
+            catch
+            {
+                return false;
+            }
         }
     }
 }

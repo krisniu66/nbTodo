@@ -588,6 +588,36 @@ namespace NbTodo
         </Setter>
     </Style>
 
+    <!-- Authentic Apple iOS UISwitch (42x24 pill with white drop-shadow knob) -->
+    <Style x:Key=""IosSwitchStyle"" TargetType=""CheckBox"">
+        <Setter Property=""Cursor"" Value=""Hand"" />
+        <Setter Property=""FocusVisualStyle"" Value=""{x:Null}"" />
+        <Setter Property=""Template"">
+            <Setter.Value>
+                <ControlTemplate TargetType=""CheckBox"">
+                    <Border x:Name=""Track"" Width=""42"" Height=""24"" CornerRadius=""12""
+                            Background=""{DynamicResource SliderTrack}"" Padding=""2"">
+                        <Border x:Name=""Knob"" Width=""20"" Height=""20"" CornerRadius=""10""
+                                Background=""White"" HorizontalAlignment=""Left"" VerticalAlignment=""Center"">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius=""4"" ShadowDepth=""1"" Direction=""270"" Opacity=""0.26"" Color=""Black"" />
+                            </Border.Effect>
+                        </Border>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property=""IsChecked"" Value=""True"">
+                            <Setter TargetName=""Track"" Property=""Background"" Value=""{DynamicResource SuccessBrush}"" />
+                            <Setter TargetName=""Knob"" Property=""HorizontalAlignment"" Value=""Right"" />
+                        </Trigger>
+                        <Trigger Property=""IsPressed"" Value=""True"">
+                            <Setter TargetName=""Track"" Property=""Opacity"" Value=""0.84"" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Authentic iOS UISlider (Crisp White Knob + Soft Drop Shadow on Blue Track) -->
     <Style x:Key=""SlimSliderStyle"" TargetType=""Slider"">
         <Setter Property=""FocusVisualStyle"" Value=""{x:Null}"" />

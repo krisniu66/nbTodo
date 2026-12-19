@@ -111,17 +111,19 @@ namespace NbTodo
         private TextBox _editCompletedBox;
         private TextBlock _editErrorText;
 
-        // Settings Modal controls
+        // Settings Modal controls (Apple iOS Settings HIG)
         private Border _settingsOverlay;
         private Button _setThemeLightBtn;
         private Button _setThemeDarkBtn;
         private Button _setThemeSystemBtn;
-        private WrapPanel _accentSwatchesPanel;
-        private UniformGrid _bgPresetsGrid;
-        private Button _setCloseTaskbarBtn;
-        private Button _setCloseTrayBtn;
-        private Button _setCloseExitBtn;
-        private TextBlock _setCloseHintText;
+        private StackPanel _accentSwatchesPanel;
+        private Button _setBgPickerBtn;
+        private Popup _setBgPopup;
+        private StackPanel _setBgPopupList;
+        private CheckBox _setAutoStartSwitch;
+        private Button _setClosePickerBtn;
+        private Popup _setClosePopup;
+        private StackPanel _setClosePopupList;
 
         // Notice Pill
         private Border _noticeBorder;
@@ -314,6 +316,12 @@ namespace NbTodo
 
             _projectFilterPopup = BuildColumnFilterPopup(out _projectFilterList, 178);
             innerHost.Children.Add(_projectFilterPopup);
+
+            _setBgPopup = BuildColumnFilterPopup(out _setBgPopupList, 148);
+            innerHost.Children.Add(_setBgPopup);
+
+            _setClosePopup = BuildColumnFilterPopup(out _setClosePopupList, 166);
+            innerHost.Children.Add(_setClosePopup);
 
             _outerBorder.Child = innerHost;
             rootGrid.Children.Add(_outerBorder);
@@ -1330,7 +1338,7 @@ namespace NbTodo
             return overlay;
         }
 
-        // ==================== iOS SETTINGS SHEET OVERLAY ====================
+        // ==================== AUTHENTIC APPLE iOS SETTINGS SHEET ====================
 
         private Border BuildSettingsOverlay()
         {
@@ -1343,185 +1351,343 @@ namespace NbTodo
                 if (e.OriginalSource == overlay) CloseSettingsOverlay();
             };
 
-            Border card = new Border();
-            card.MaxWidth = 396;
-            card.Margin = new Thickness(14);
-            card.HorizontalAlignment = HorizontalAlignment.Stretch;
-            card.VerticalAlignment = VerticalAlignment.Center;
-            card.CornerRadius = new CornerRadius(16);
-            card.BorderThickness = new Thickness(1);
-            card.Padding = new Thickness(15, 13, 15, 13);
-            card.SetResourceReference(Border.BackgroundProperty, "BgWindow");
-            card.SetResourceReference(Border.BorderBrushProperty, "BorderWindow");
-            card.Effect = new DropShadowEffect { BlurRadius = 28, ShadowDepth = 8, Opacity = 0.28, Direction = 270 };
+            Border sheet = new Border();
+            sheet.MaxWidth = 376;
+            sheet.Margin = new Thickness(16);
+            sheet.HorizontalAlignment = HorizontalAlignment.Stretch;
+            sheet.VerticalAlignment = VerticalAlignment.Center;
+            sheet.CornerRadius = new CornerRadius(16);
+            sheet.BorderThickness = new Thickness(1);
+            sheet.SetResourceReference(Border.BackgroundProperty, "BgWindow");
+            sheet.SetResourceReference(Border.BorderBrushProperty, "BorderWindow");
+            sheet.Effect = new DropShadowEffect { BlurRadius = 30, ShadowDepth = 8, Opacity = 0.30, Direction = 270 };
 
-            Grid cardLayout = new Grid();
-            cardLayout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // Fixed Header
-            cardLayout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); // Scrollable Body
-            cardLayout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // Fixed Footer
+            Grid sheetLayout = new Grid();
+            sheetLayout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(44) }); // iOS Nav Bar
+            sheetLayout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); // Inset Grouped Body
 
-            // Header
-            DockPanel hdr = new DockPanel { Margin = new Thickness(0, 0, 0, 9) };
-            Button closeBtn = new Button { Style = ResStyle("IconBtnStyle"), Width = 24, Height = 24, Content = "×", FontSize = 15 };
-            closeBtn.Click += delegate { CloseSettingsOverlay(); };
-            DockPanel.SetDock(closeBtn, Dock.Right);
-            hdr.Children.Add(closeBtn);
+            // 1. iOS Navigation Bar: [恢复默认]  ---  设置  ---  [完成]
+            Border navBar = new Border();
+            navBar.CornerRadius = new CornerRadius(15, 15, 0, 0);
+            navBar.Padding = new Thickness(12, 0, 12, 0);
+            navBar.BorderThickness = new Thickness(0, 0, 0, 1);
+            navBar.SetResourceReference(Border.BackgroundProperty, "BgHeader");
+            navBar.SetResourceReference(Border.BorderBrushProperty, "SeparatorColor");
 
-            TextBlock title = new TextBlock { Text = "设置", FontSize = 14.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-            title.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
-            hdr.Children.Add(title);
-            Grid.SetRow(hdr, 0);
-            cardLayout.Children.Add(hdr);
+            Grid navGrid = new Grid();
+            Button resetTextBtn = new Button
+            {
+                Style = ResStyle("IconBtnStyle"),
+                Content = "恢复默认",
+                FontSize = 12.5,
+                Padding = new Thickness(6, 4, 6, 4),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            resetTextBtn.SetResourceReference(Button.ForegroundProperty, "TextSecondary");
+            resetTextBtn.ToolTip = "恢复默认配色与外观";
+            resetTextBtn.Click += delegate
+            {
+                _data.Settings.Theme = "System";
+                _data.Settings.AccentColor = "Blue";
+                _data.Settings.BgPreset = "Default";
+                ApplyCurrentColorTheme();
+                SaveDataSafe();
+                ShowNotice("已恢复默认外观与配色");
+            };
+            navGrid.Children.Add(resetTextBtn);
 
+            TextBlock navTitle = new TextBlock
+            {
+                Text = "设置",
+                FontSize = 14,
+                FontWeight = FontWeights.SemiBold,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            navTitle.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+            navGrid.Children.Add(navTitle);
+
+            Button doneTextBtn = new Button
+            {
+                Style = ResStyle("IconBtnStyle"),
+                Content = "完成",
+                FontSize = 13,
+                FontWeight = FontWeights.SemiBold,
+                Padding = new Thickness(8, 4, 8, 4),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            doneTextBtn.SetResourceReference(Button.ForegroundProperty, "AccentBrush");
+            doneTextBtn.Click += delegate { CloseSettingsOverlay(); };
+            navGrid.Children.Add(doneTextBtn);
+
+            navBar.Child = navGrid;
+            Grid.SetRow(navBar, 0);
+            sheetLayout.Children.Add(navBar);
+
+            // 2. Scrollable Inset Grouped Settings Body
             ScrollViewer sv = new ScrollViewer();
             sv.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
             sv.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+            sv.Padding = new Thickness(16, 12, 16, 16);
 
             StackPanel sp = new StackPanel();
 
-            // Section 1: 外观与颜色
-            sp.Children.Add(MakeSettingsSectionHeader("外观与颜色"));
-            Border colorCard = new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 9, 12, 6), Margin = new Thickness(0, 0, 0, 10) };
-            colorCard.SetResourceReference(Border.BackgroundProperty, "BgSurface");
+            // --- Section 1: 外观 ---
+            sp.Children.Add(MakeSettingsSectionHeader("外观"));
 
-            StackPanel colorRows = new StackPanel();
+            StackPanel appearRows = new StackPanel();
 
-            // Row 1: Light / Dark / Follow System Appearance
-            DockPanel appRow = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+            // Row 1.1: 外观模式 [浅色 | 深色 | 自动]
             Border themeSeg = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(2) };
             themeSeg.SetResourceReference(Border.BackgroundProperty, "BgSegTrackOnCard");
             StackPanel themeSegPanel = new StackPanel { Orientation = Orientation.Horizontal };
-            _setThemeLightBtn = new Button { Content = "浅色", Style = ResStyle("SegTabBtnStyle"), Padding = new Thickness(10, 2.5, 10, 2.5) };
+            _setThemeLightBtn = new Button { Content = "浅色", Style = ResStyle("SegTabBtnStyle"), Padding = new Thickness(10, 2.5, 10, 2.5), FontSize = 12 };
             _setThemeLightBtn.Click += delegate { SetThemeMode("Light"); };
-            _setThemeDarkBtn = new Button { Content = "深色", Style = ResStyle("SegTabBtnStyle"), Padding = new Thickness(10, 2.5, 10, 2.5) };
+            _setThemeDarkBtn = new Button { Content = "深色", Style = ResStyle("SegTabBtnStyle"), Padding = new Thickness(10, 2.5, 10, 2.5), FontSize = 12 };
             _setThemeDarkBtn.Click += delegate { SetThemeMode("Dark"); };
-            _setThemeSystemBtn = new Button { Content = "跟随系统", Style = ResStyle("SegTabBtnStyle"), Padding = new Thickness(10, 2.5, 10, 2.5) };
+            _setThemeSystemBtn = new Button { Content = "自动", Style = ResStyle("SegTabBtnStyle"), Padding = new Thickness(10, 2.5, 10, 2.5), FontSize = 12, ToolTip = "跟随 Windows 系统深浅外观" };
             _setThemeSystemBtn.Click += delegate { SetThemeMode("System"); };
             themeSegPanel.Children.Add(_setThemeLightBtn);
             themeSegPanel.Children.Add(_setThemeDarkBtn);
             themeSegPanel.Children.Add(_setThemeSystemBtn);
             themeSeg.Child = themeSegPanel;
-            DockPanel.SetDock(themeSeg, Dock.Right);
-            appRow.Children.Add(themeSeg);
+            appearRows.Children.Add(MakeSettingsRow("外观模式", themeSeg));
+            appearRows.Children.Add(MakeSettingsInsetSep());
 
-            TextBlock appLbl = new TextBlock { Text = "外观模式", FontSize = 12.5, FontWeight = FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center };
-            appLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
-            appRow.Children.Add(appLbl);
-            colorRows.Children.Add(appRow);
+            // Row 1.2: 强调色 (7 compact 18px Apple macOS/iOS swatches on a single horizontal row)
+            _accentSwatchesPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            appearRows.Children.Add(MakeSettingsRow("强调色", _accentSwatchesPanel));
+            appearRows.Children.Add(MakeSettingsInsetSep());
 
-            Border s1 = new Border { Height = 1, Margin = new Thickness(0, 0, 0, 8) };
-            s1.SetResourceReference(Border.BackgroundProperty, "SeparatorColor");
-            colorRows.Children.Add(s1);
+            // Row 1.3: 背景色调 (Clean iOS right-aligned value picker -> Popover menu)
+            _setBgPickerBtn = new Button { Style = ResStyle("ColHdrBtnStyle"), Padding = new Thickness(8, 4, 6, 4) };
+            _setBgPickerBtn.Click += delegate { OpenBgPresetPopup(); };
+            appearRows.Children.Add(MakeSettingsRow("背景色调", _setBgPickerBtn));
 
-            // Row 2: Accent Color Swatches
-            TextBlock accLbl = new TextBlock { Text = "主题强调色", FontSize = 12, FontWeight = FontWeights.Medium, Margin = new Thickness(0, 0, 0, 6) };
-            accLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
-            colorRows.Children.Add(accLbl);
+            Border appearCard = CreateInsetGroupedCard(appearRows);
+            appearCard.Margin = new Thickness(0, 0, 0, 14);
+            sp.Children.Add(appearCard);
 
-            _accentSwatchesPanel = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
-            colorRows.Children.Add(_accentSwatchesPanel);
+            // --- Section 2: 通用 ---
+            sp.Children.Add(MakeSettingsSectionHeader("通用"));
 
-            Border s2 = new Border { Height = 1, Margin = new Thickness(0, 0, 0, 8) };
-            s2.SetResourceReference(Border.BackgroundProperty, "SeparatorColor");
-            colorRows.Children.Add(s2);
+            StackPanel genRows = new StackPanel();
 
-            // Row 3: Background Tint Presets
-            TextBlock bgLbl = new TextBlock { Text = "窗口背景色调", FontSize = 12, FontWeight = FontWeights.Medium, Margin = new Thickness(0, 0, 0, 6) };
-            bgLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
-            colorRows.Children.Add(bgLbl);
+            // Row 2.1: 开机自动启动 (iOS Green UISwitch)
+            _setAutoStartSwitch = new CheckBox();
+            _setAutoStartSwitch.Style = ResStyle("IosSwitchStyle");
+            _setAutoStartSwitch.VerticalAlignment = VerticalAlignment.Center;
+            _setAutoStartSwitch.ToolTip = "登录 Windows 时自动启动 nbTodo";
+            _setAutoStartSwitch.Click += delegate
+            {
+                bool target = _setAutoStartSwitch.IsChecked == true;
+                bool ok = AutoStartManager.SetEnabled(target);
+                if (ok) ShowNotice(target ? "已开启开机自启" : "已关闭开机自启");
+                else
+                {
+                    _setAutoStartSwitch.IsChecked = AutoStartManager.IsEnabled();
+                    ShowNotice("修改开机自启失败，请检查系统安全软件拦截");
+                }
+            };
+            genRows.Children.Add(MakeSettingsRow("开机自动启动", _setAutoStartSwitch));
+            genRows.Children.Add(MakeSettingsInsetSep());
 
-            _bgPresetsGrid = new UniformGrid { Columns = 3 };
-            colorRows.Children.Add(_bgPresetsGrid);
+            // Row 2.2: 关闭按钮行为 (Clean iOS right-aligned value picker -> Popover menu)
+            _setClosePickerBtn = new Button { Style = ResStyle("ColHdrBtnStyle"), Padding = new Thickness(8, 4, 6, 4) };
+            _setClosePickerBtn.Click += delegate { OpenCloseBehaviorPopup(); };
+            genRows.Children.Add(MakeSettingsRow("关闭按钮行为", _setClosePickerBtn));
 
-            colorCard.Child = colorRows;
-            sp.Children.Add(colorCard);
+            Border genCard = CreateInsetGroupedCard(genRows);
+            genCard.Margin = new Thickness(0, 0, 0, 14);
+            sp.Children.Add(genCard);
 
-            // Section 2: 关闭按钮行为
-            sp.Children.Add(MakeSettingsSectionHeader("窗口关闭行为"));
-            Border closeCard = new Border { CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 9, 12, 9), Margin = new Thickness(0, 0, 0, 4) };
-            closeCard.SetResourceReference(Border.BackgroundProperty, "BgSurface");
+            // --- Section 3: Destructive Action Card (Authentic iOS Settings Sign-Out / Quit Card) ---
+            Button quitCardBtn = new Button();
+            quitCardBtn.Height = 38;
+            quitCardBtn.Cursor = Cursors.Hand;
+            quitCardBtn.FocusVisualStyle = null;
+            quitCardBtn.Click += delegate { _isForceClosing = true; Close(); };
 
-            StackPanel closeRows = new StackPanel();
-            TextBlock closeLbl = new TextBlock { Text = "点击关闭按钮 (×) 时", FontSize = 12.5, FontWeight = FontWeights.Medium, Margin = new Thickness(0, 0, 0, 7) };
-            closeLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
-            closeRows.Children.Add(closeLbl);
+            Border quitCardBd = new Border { CornerRadius = new CornerRadius(12) };
+            quitCardBd.SetResourceReference(Border.BackgroundProperty, "BgSurface");
+            quitCardBtn.MouseEnter += delegate { quitCardBd.SetResourceReference(Border.BackgroundProperty, "BgRowHover"); };
+            quitCardBtn.MouseLeave += delegate { quitCardBd.SetResourceReference(Border.BackgroundProperty, "BgSurface"); };
 
-            Border closeSeg = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(2.5), Margin = new Thickness(0, 0, 0, 6) };
-            closeSeg.SetResourceReference(Border.BackgroundProperty, "BgSegTrackOnCard");
-            UniformGrid closeSegGrid = new UniformGrid { Rows = 1, Columns = 3 };
+            TextBlock quitTxt = new TextBlock
+            {
+                Text = "退出 nbTodo",
+                FontSize = 13,
+                FontWeight = FontWeights.Medium,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            quitTxt.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
+            quitCardBd.Child = quitTxt;
 
-            _setCloseTaskbarBtn = new Button { Content = "最小化任务栏", Style = ResStyle("SegTabBtnStyle"), Padding = new Thickness(4, 3.5, 4, 3.5), FontSize = 11.5 };
-            _setCloseTaskbarBtn.Click += delegate { SetCloseBehavior("MinimizeToTaskbar"); };
-            _setCloseTrayBtn = new Button { Content = "隐藏到托盘", Style = ResStyle("SegTabBtnStyle"), Padding = new Thickness(4, 3.5, 4, 3.5), FontSize = 11.5 };
-            _setCloseTrayBtn.Click += delegate { SetCloseBehavior("MinimizeToTray"); };
-            _setCloseExitBtn = new Button { Content = "直接退出", Style = ResStyle("SegTabBtnStyle"), Padding = new Thickness(4, 3.5, 4, 3.5), FontSize = 11.5 };
-            _setCloseExitBtn.Click += delegate { SetCloseBehavior("Exit"); };
-
-            closeSegGrid.Children.Add(_setCloseTaskbarBtn);
-            closeSegGrid.Children.Add(_setCloseTrayBtn);
-            closeSegGrid.Children.Add(_setCloseExitBtn);
-            closeSeg.Child = closeSegGrid;
-            closeRows.Children.Add(closeSeg);
-
-            _setCloseHintText = new TextBlock { FontSize = 11.5, TextWrapping = TextWrapping.Wrap };
-            _setCloseHintText.SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
-            closeRows.Children.Add(_setCloseHintText);
-
-            closeCard.Child = closeRows;
-            sp.Children.Add(closeCard);
+            ControlTemplate qTpl = new ControlTemplate(typeof(Button));
+            qTpl.VisualTree = new FrameworkElementFactory(typeof(ContentPresenter));
+            quitCardBtn.Template = qTpl;
+            quitCardBtn.Content = quitCardBd;
+            sp.Children.Add(quitCardBtn);
 
             sv.Content = sp;
             Grid.SetRow(sv, 1);
-            cardLayout.Children.Add(sv);
+            sheetLayout.Children.Add(sv);
 
-            // Fixed Footer buttons (Always visible, never clipped!)
-            DockPanel foot = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 10, 0, 0) };
-
-            Button resetBtn = new Button { Style = ResStyle("PillBtnStyle"), Content = "恢复默认配色", Height = 29, Padding = new Thickness(11, 0, 11, 0) };
-            resetBtn.Click += delegate
-            {
-                _data.Settings.AccentColor = "Blue";
-                _data.Settings.BgPreset = "Default";
-                ApplyCurrentColorTheme();
-                SaveDataSafe();
-                ShowNotice("已恢复默认配色");
-            };
-            DockPanel.SetDock(resetBtn, Dock.Left);
-            foot.Children.Add(resetBtn);
-
-            StackPanel rightBtns = new StackPanel { Orientation = Orientation.Horizontal };
-            Button quitBtn = new Button { Style = ResStyle("PillBtnStyle"), Content = "退出程序", Height = 29, Padding = new Thickness(11, 0, 11, 0), Margin = new Thickness(0, 0, 7, 0) };
-            quitBtn.SetResourceReference(Button.BackgroundProperty, "DangerSoft");
-            quitBtn.SetResourceReference(Button.ForegroundProperty, "DangerBrush");
-            quitBtn.FontWeight = FontWeights.Medium;
-            quitBtn.Click += delegate { _isForceClosing = true; Close(); };
-            rightBtns.Children.Add(quitBtn);
-
-            Button doneBtn = new Button { Style = ResStyle("PrimaryBtnStyle"), Content = "完成", Height = 29, Padding = new Thickness(16, 0, 16, 0) };
-            doneBtn.Click += delegate { CloseSettingsOverlay(); };
-            rightBtns.Children.Add(doneBtn);
-
-            DockPanel.SetDock(rightBtns, Dock.Right);
-            foot.Children.Add(rightBtns);
-            Grid.SetRow(foot, 2);
-            cardLayout.Children.Add(foot);
-
-            card.Child = cardLayout;
-            overlay.Child = card;
+            sheet.Child = sheetLayout;
+            overlay.Child = sheet;
             return overlay;
+        }
+
+        private Grid MakeSettingsRow(string label, UIElement rightControl)
+        {
+            Grid row = new Grid { Height = 40, Margin = new Thickness(14, 0, 12, 0) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            TextBlock lbl = new TextBlock
+            {
+                Text = label,
+                FontSize = 13,
+                FontWeight = FontWeights.Normal,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            lbl.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+            Grid.SetColumn(lbl, 0);
+            row.Children.Add(lbl);
+
+            FrameworkElement fe = rightControl as FrameworkElement;
+            if (fe != null) fe.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(rightControl, 1);
+            row.Children.Add(rightControl);
+
+            return row;
+        }
+
+        private Border MakeSettingsInsetSep()
+        {
+            Border sep = new Border { Height = 1, Margin = new Thickness(14, 0, 0, 0) };
+            sep.SetResourceReference(Border.BackgroundProperty, "SeparatorColor");
+            return sep;
         }
 
         private TextBlock MakeSettingsSectionHeader(string text)
         {
-            TextBlock tb = new TextBlock { Text = text, FontSize = 11.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(4, 0, 0, 5) };
+            TextBlock tb = new TextBlock { Text = text, FontSize = 11.5, FontWeight = FontWeights.Medium, Margin = new Thickness(12, 0, 0, 6) };
             tb.SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
             return tb;
+        }
+
+        private void OpenBgPresetPopup()
+        {
+            _setClosePopup.IsOpen = false;
+            _setBgPopupList.Children.Clear();
+            bool dark = IsDark();
+
+            for (int i = 0; i < ThemeManager.BgPresets.Length; i++)
+            {
+                BgPresetInfo bg = ThemeManager.BgPresets[i];
+                bool selected = string.Equals(_data.Settings.BgPreset, bg.Key, StringComparison.OrdinalIgnoreCase);
+
+                Button btn = new Button { Style = ResStyle("MenuRowBtnStyle") };
+                DockPanel dp = new DockPanel { LastChildFill = true };
+
+                if (selected)
+                {
+                    ContentControl ck = new ContentControl { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+                    ck.SetResourceReference(Control.ForegroundProperty, "AccentBrush");
+                    ck.Content = ThemeManager.MakeStrokeIcon("M 19.5 6.5 L 9.5 16.5 L 4.5 11.5", 12, 2.5);
+                    DockPanel.SetDock(ck, Dock.Right);
+                    dp.Children.Add(ck);
+                }
+
+                StackPanel left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                Ellipse dot = new Ellipse
+                {
+                    Width = 13,
+                    Height = 13,
+                    Fill = ThemeManager.BrushFromHex(dark ? bg.DarkSwatch : bg.LightSwatch),
+                    StrokeThickness = 1,
+                    Margin = new Thickness(0, 0, 9, 0)
+                };
+                dot.SetResourceReference(Ellipse.StrokeProperty, "BorderStrong");
+                left.Children.Add(dot);
+
+                TextBlock tb = new TextBlock { Text = bg.Label, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center };
+                tb.SetResourceReference(TextBlock.ForegroundProperty, selected ? "AccentBrush" : "TextPrimary");
+                if (selected) tb.FontWeight = FontWeights.SemiBold;
+                left.Children.Add(tb);
+
+                dp.Children.Add(left);
+                btn.Content = dp;
+
+                string captured = bg.Key;
+                btn.Click += delegate
+                {
+                    _setBgPopup.IsOpen = false;
+                    _data.Settings.BgPreset = captured;
+                    ApplyCurrentColorTheme();
+                    SaveDataSafe();
+                };
+                _setBgPopupList.Children.Add(btn);
+            }
+
+            _setBgPopup.PlacementTarget = _setBgPickerBtn;
+            _setBgPopup.IsOpen = true;
+        }
+
+        private void OpenCloseBehaviorPopup()
+        {
+            _setBgPopup.IsOpen = false;
+            _setClosePopupList.Children.Clear();
+            string cur = _data.Settings.CloseBehavior ?? "MinimizeToTaskbar";
+
+            AddCloseMenuOption("MinimizeToTaskbar", "最小化到任务栏", cur);
+            AddCloseMenuOption("MinimizeToTray", "隐藏到系统托盘", cur);
+            AddCloseMenuOption("Exit", "直接退出程序", cur);
+
+            _setClosePopup.PlacementTarget = _setClosePickerBtn;
+            _setClosePopup.IsOpen = true;
+        }
+
+        private void AddCloseMenuOption(string key, string label, string cur)
+        {
+            bool selected = string.Equals(cur, key, StringComparison.OrdinalIgnoreCase);
+            Button btn = new Button { Style = ResStyle("MenuRowBtnStyle") };
+            DockPanel dp = new DockPanel { LastChildFill = true };
+
+            if (selected)
+            {
+                ContentControl ck = new ContentControl { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+                ck.SetResourceReference(Control.ForegroundProperty, "AccentBrush");
+                ck.Content = ThemeManager.MakeStrokeIcon("M 19.5 6.5 L 9.5 16.5 L 4.5 11.5", 12, 2.5);
+                DockPanel.SetDock(ck, Dock.Right);
+                dp.Children.Add(ck);
+            }
+
+            TextBlock tb = new TextBlock { Text = label, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center };
+            tb.SetResourceReference(TextBlock.ForegroundProperty, selected ? "AccentBrush" : "TextPrimary");
+            if (selected) tb.FontWeight = FontWeights.SemiBold;
+            dp.Children.Add(tb);
+
+            btn.Content = dp;
+            string captured = key;
+            btn.Click += delegate
+            {
+                _setClosePopup.IsOpen = false;
+                SetCloseBehavior(captured);
+            };
+            _setClosePopupList.Children.Add(btn);
         }
 
         private void OpenSettingsOverlay()
         {
             if (_isCollapsed) ToggleCollapse();
             _datePopup.IsOpen = false;
+            _statusFilterPopup.IsOpen = false;
+            _projectFilterPopup.IsOpen = false;
             CloseEditOverlay();
             RefreshSettingsUI();
             _settingsOverlay.Visibility = Visibility.Visible;
@@ -1529,6 +1695,8 @@ namespace NbTodo
 
         private void CloseSettingsOverlay()
         {
+            if (_setBgPopup != null) _setBgPopup.IsOpen = false;
+            if (_setClosePopup != null) _setClosePopup.IsOpen = false;
             _settingsOverlay.Visibility = Visibility.Collapsed;
         }
 
@@ -1540,7 +1708,7 @@ namespace NbTodo
             StyleSegTab(_setThemeDarkBtn, !followSys && dark);
             StyleSegTab(_setThemeSystemBtn, followSys);
 
-            // Rebuild accent color circular swatches
+            // Rebuild sleek single-row Apple Accent Color dots (18px, concentric white inner dot on selected)
             _accentSwatchesPanel.Children.Clear();
             for (int i = 0; i < ThemeManager.AccentPresets.Length; i++)
             {
@@ -1548,27 +1716,35 @@ namespace NbTodo
                 bool selected = string.Equals(_data.Settings.AccentColor, p.Key, StringComparison.OrdinalIgnoreCase);
 
                 Button sw = new Button();
-                sw.Width = 28;
-                sw.Height = 28;
-                sw.Margin = new Thickness(0, 0, 8, 4);
+                sw.Width = 22;
+                sw.Height = 22;
+                sw.Margin = new Thickness(i == 0 ? 0 : 6, 0, 0, 0);
                 sw.Cursor = Cursors.Hand;
                 sw.FocusVisualStyle = null;
                 sw.ToolTip = p.Label;
 
-                Border ring = new Border();
-                ring.Width = 26;
-                ring.Height = 26;
-                ring.CornerRadius = new CornerRadius(13);
-                ring.Background = ThemeManager.BrushFromHex(dark ? p.DarkHex : p.LightHex);
+                Border outer = new Border();
+                outer.Width = 18;
+                outer.Height = 18;
+                outer.CornerRadius = new CornerRadius(9);
+                outer.Background = ThemeManager.BrushFromHex(dark ? p.DarkHex : p.LightHex);
                 if (selected)
                 {
-                    ring.Child = ThemeManager.MakeStaticCheckIcon(13, Brushes.White, 3.0);
+                    // Classic Apple macOS System Settings inner white center dot
+                    outer.Child = new Ellipse
+                    {
+                        Width = 6,
+                        Height = 6,
+                        Fill = Brushes.White,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
                 }
 
                 ControlTemplate tpl = new ControlTemplate(typeof(Button));
                 tpl.VisualTree = new FrameworkElementFactory(typeof(ContentPresenter));
                 sw.Template = tpl;
-                sw.Content = ring;
+                sw.Content = outer;
 
                 string capturedKey = p.Key;
                 sw.Click += delegate
@@ -1580,62 +1756,43 @@ namespace NbTodo
                 _accentSwatchesPanel.Children.Add(sw);
             }
 
-            // Rebuild background tint chips
-            _bgPresetsGrid.Children.Clear();
-            for (int i = 0; i < ThemeManager.BgPresets.Length; i++)
+            // Update Background Tint iOS Value Picker
+            BgPresetInfo curBg = ThemeManager.FindBgPreset(_data.Settings.BgPreset);
+            StackPanel bgVal = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            Ellipse bgDot = new Ellipse
             {
-                BgPresetInfo bg = ThemeManager.BgPresets[i];
-                bool selected = string.Equals(_data.Settings.BgPreset, bg.Key, StringComparison.OrdinalIgnoreCase);
+                Width = 11,
+                Height = 11,
+                Fill = ThemeManager.BrushFromHex(dark ? curBg.DarkSwatch : curBg.LightSwatch),
+                StrokeThickness = 1,
+                Margin = new Thickness(0, 0, 6, 0)
+            };
+            bgDot.SetResourceReference(Ellipse.StrokeProperty, "BorderStrong");
+            bgVal.Children.Add(bgDot);
+            TextBlock bgName = new TextBlock { Text = curBg.Label, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0) };
+            bgName.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+            bgVal.Children.Add(bgName);
+            bgVal.Children.Add(ThemeManager.MakeStrokeIcon("M 7 10 L 12 5 L 17 10 M 7 14 L 12 19 L 17 14", 11, 2.0));
+            _setBgPickerBtn.Content = bgVal;
 
-                Button btn = new Button();
-                btn.Style = ResStyle("PillBtnStyle");
-                btn.Height = 30;
-                btn.Margin = new Thickness(0, 0, 6, 6);
-                btn.Padding = new Thickness(8, 0, 8, 0);
-                btn.BorderThickness = new Thickness(selected ? 1.5 : 1);
-                btn.SetResourceReference(Button.BorderBrushProperty, selected ? "AccentBrush" : "BorderColor");
-                btn.SetResourceReference(Button.BackgroundProperty, selected ? "AccentSoft" : "BgSurface2");
-
-                StackPanel chip = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-                Ellipse dot = new Ellipse
-                {
-                    Width = 12,
-                    Height = 12,
-                    Fill = ThemeManager.BrushFromHex(dark ? bg.DarkSwatch : bg.LightSwatch),
-                    StrokeThickness = 1,
-                    Margin = new Thickness(0, 0, 6, 0)
-                };
-                dot.SetResourceReference(Ellipse.StrokeProperty, "BorderStrong");
-                chip.Children.Add(dot);
-
-                TextBlock lbl = new TextBlock { Text = bg.Label, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-                lbl.SetResourceReference(TextBlock.ForegroundProperty, selected ? "AccentBrush" : "TextPrimary");
-                if (selected) lbl.FontWeight = FontWeights.SemiBold;
-                chip.Children.Add(lbl);
-
-                btn.Content = chip;
-                string capturedBg = bg.Key;
-                btn.Click += delegate
-                {
-                    _data.Settings.BgPreset = capturedBg;
-                    ApplyCurrentColorTheme();
-                    SaveDataSafe();
-                };
-                _bgPresetsGrid.Children.Add(btn);
+            // Sync Auto-Start switch directly from Windows HKCU Run registry
+            if (_setAutoStartSwitch != null)
+            {
+                _setAutoStartSwitch.IsChecked = AutoStartManager.IsEnabled();
             }
 
-            // Close behavior segmented buttons
+            // Update Close Behavior iOS Value Picker & outside Section Footer
             string cb = _data.Settings.CloseBehavior ?? "MinimizeToTaskbar";
-            StyleSegTab(_setCloseTaskbarBtn, string.Equals(cb, "MinimizeToTaskbar", StringComparison.OrdinalIgnoreCase));
-            StyleSegTab(_setCloseTrayBtn, string.Equals(cb, "MinimizeToTray", StringComparison.OrdinalIgnoreCase));
-            StyleSegTab(_setCloseExitBtn, string.Equals(cb, "Exit", StringComparison.OrdinalIgnoreCase));
+            string cbLabel = "最小化到任务栏";
+            if (string.Equals(cb, "MinimizeToTray", StringComparison.OrdinalIgnoreCase)) cbLabel = "隐藏到托盘";
+            else if (string.Equals(cb, "Exit", StringComparison.OrdinalIgnoreCase)) cbLabel = "直接退出";
 
-            if (string.Equals(cb, "MinimizeToTaskbar", StringComparison.OrdinalIgnoreCase))
-                _setCloseHintText.Text = "点击 × 缩到任务栏，右键托盘或点「退出程序」可彻底关闭";
-            else if (string.Equals(cb, "MinimizeToTray", StringComparison.OrdinalIgnoreCase))
-                _setCloseHintText.Text = "点击 × 收到右下角系统托盘，点击托盘图标可随时呼出";
-            else
-                _setCloseHintText.Text = "点击 × 自动保存待办数据并直接退出程序";
+            StackPanel cbVal = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            TextBlock cbTxt = new TextBlock { Text = cbLabel, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0) };
+            cbTxt.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+            cbVal.Children.Add(cbTxt);
+            cbVal.Children.Add(ThemeManager.MakeStrokeIcon("M 7 10 L 12 5 L 17 10 M 7 14 L 12 19 L 17 14", 11, 2.0));
+            _setClosePickerBtn.Content = cbVal;
         }
 
         private void SetThemeMode(string theme)
@@ -3148,6 +3305,8 @@ namespace NbTodo
             if (e.Key == Key.Escape)
             {
                 if (_datePopup.IsOpen) { _datePopup.IsOpen = false; e.Handled = true; }
+                else if (_setBgPopup.IsOpen) { _setBgPopup.IsOpen = false; e.Handled = true; }
+                else if (_setClosePopup.IsOpen) { _setClosePopup.IsOpen = false; e.Handled = true; }
                 else if (_statusFilterPopup.IsOpen) { _statusFilterPopup.IsOpen = false; e.Handled = true; }
                 else if (_projectFilterPopup.IsOpen) { _projectFilterPopup.IsOpen = false; e.Handled = true; }
                 else if (_settingsOverlay.Visibility == Visibility.Visible) { CloseSettingsOverlay(); e.Handled = true; }

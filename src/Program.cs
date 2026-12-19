@@ -7,7 +7,7 @@ using System.Windows;
 
 [assembly: AssemblyTitle("nbTodo")]
 [assembly: AssemblyProduct("nbTodo")]
-[assembly: AssemblyDescription("nbTodo 桌面待办悬浮窗")]
+[assembly: AssemblyDescription("nbTodo floating desktop todo widget")]
 [assembly: AssemblyVersion("1.0.0.0")]
 [assembly: AssemblyFileVersion("1.0.0.0")]
 
@@ -82,7 +82,7 @@ namespace NbTodo
                 catch (Exception ex)
                 {
                     LogError(ex);
-                    MessageBox.Show("启动失败：" + ex.Message, "nbTodo", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show(L10n.T("Failed to start: ", "启动失败：") + ex.Message, "nbTodo", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
                 finally
                 {

@@ -21,7 +21,7 @@ namespace NbTodo
 
         public TaskItem()
         {
-            Project = "未分类";
+            Project = "General";
             Title = "";
             CreatedDate = DateTime.Today.ToString("yyyy-MM-dd");
             CompletedDate = "";
@@ -30,6 +30,7 @@ namespace NbTodo
 
     public class AppSettings
     {
+        public string Language { get; set; }        // "en" (default) or "zh"
         public string Theme { get; set; }           // "Light", "Dark", or "System"
         public string AccentColor { get; set; }     // "Blue"|"Indigo"|"Purple"|"Pink"|"Orange"|"Green"|"Teal"
         public string BgPreset { get; set; }        // "Default"|"Pure"|"Warm"|"Sky"|"Mint"|"Lavender"
@@ -55,6 +56,7 @@ namespace NbTodo
 
         public AppSettings()
         {
+            Language = "en";
             Theme = "System";
             AccentColor = "Blue";
             BgPreset = "Default";
@@ -131,6 +133,7 @@ namespace NbTodo
                 if (data.Tasks == null) data.Tasks = new List<TaskItem>();
 
                 // Sanitize loaded values
+                if (string.IsNullOrWhiteSpace(data.Settings.Language)) data.Settings.Language = "en";
                 if (string.IsNullOrWhiteSpace(data.Settings.AccentColor)) data.Settings.AccentColor = "Blue";
                 if (string.IsNullOrWhiteSpace(data.Settings.BgPreset)) data.Settings.BgPreset = "Default";
                 if (string.IsNullOrWhiteSpace(data.Settings.CloseBehavior)) data.Settings.CloseBehavior = "MinimizeToTaskbar";
@@ -144,10 +147,11 @@ namespace NbTodo
 
                 int maxId = 0;
                 long maxSeq = 0;
+                string defaultProj = string.Equals(data.Settings.Language, "zh", StringComparison.OrdinalIgnoreCase) ? "未分类" : "General";
                 for (int i = 0; i < data.Tasks.Count; i++)
                 {
                     TaskItem t = data.Tasks[i];
-                    if (string.IsNullOrWhiteSpace(t.Project)) t.Project = "未分类";
+                    if (string.IsNullOrWhiteSpace(t.Project)) t.Project = defaultProj;
                     if (t.Title == null) t.Title = "";
                     if (!IsValidDate(t.CreatedDate)) t.CreatedDate = DateTime.Today.ToString("yyyy-MM-dd");
                     if (t.CompletedDate == null) t.CompletedDate = "";
@@ -175,6 +179,7 @@ namespace NbTodo
                         if (data != null)
                         {
                             if (data.Settings == null) data.Settings = new AppSettings();
+                            if (string.IsNullOrWhiteSpace(data.Settings.Language)) data.Settings.Language = "en";
                             if (data.Tasks == null) data.Tasks = new List<TaskItem>();
                             return data;
                         }
@@ -254,6 +259,7 @@ namespace NbTodo
             sb.AppendFormat("  \"NextId\": {0},\r\n", data.NextId);
             sb.AppendFormat("  \"NextSeq\": {0},\r\n", data.NextSeq);
             sb.AppendLine("  \"Settings\": {");
+            sb.AppendFormat("    \"Language\": \"{0}\",\r\n", EscapeJson(s.Language));
             sb.AppendFormat("    \"Theme\": \"{0}\",\r\n", EscapeJson(s.Theme));
             sb.AppendFormat("    \"AccentColor\": \"{0}\",\r\n", EscapeJson(s.AccentColor));
             sb.AppendFormat("    \"BgPreset\": \"{0}\",\r\n", EscapeJson(s.BgPreset));
@@ -309,14 +315,14 @@ namespace NbTodo
         public static void ExportCsv(string filePath, List<TaskItem> tasks)
         {
             StringBuilder sb = new StringBuilder();
-            sb.AppendLine("项目名称,任务内容,状态,添加日期,完成日期");
+            sb.AppendLine(L10n.T("Project,Task,Status,Created Date,Completed Date", "项目名称,任务内容,状态,添加日期,完成日期"));
             for (int i = 0; i < tasks.Count; i++)
             {
                 TaskItem t = tasks[i];
                 sb.AppendFormat("{0},{1},{2},{3},{4}\r\n",
                     CsvEscape(t.Project),
                     CsvEscape(t.Title),
-                    t.IsCompleted ? "已完成" : "未完成",
+                    t.IsCompleted ? L10n.T("Completed", "已完成") : L10n.T("Active", "未完成"),
                     CsvEscape(t.CreatedDate),
                     CsvEscape(t.CompletedDate));
             }

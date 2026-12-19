@@ -163,6 +163,7 @@ $argsList = @(
     "/r:$fw\System.Web.Extensions.dll",
     "/r:$fw\System.Windows.Forms.dll",
     "/r:$fw\System.Drawing.dll",
+    (Join-Path $srcDir 'L10n.cs'),
     (Join-Path $srcDir 'Models.cs'),
     (Join-Path $srcDir 'ThemeManager.cs'),
     (Join-Path $srcDir 'MainWindow.cs'),

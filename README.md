@@ -4,10 +4,13 @@
 
 <p><strong>A minimalist, zero-dependency, iOS-styled floating todo widget for Windows</strong></p>
 
+<p><strong>English</strong> · <a href="README_zh.md">简体中文</a></p>
+
 <p>
   <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-007AFF?style=flat-square" alt="Platform" />
   <img src="https://img.shields.io/badge/Tech-WPF%20%2F%20.NET%204.x-5856D6?style=flat-square" alt="Tech" />
-  <img src="https://img.shields.io/badge/Size-~260%20KB%20Single%20EXE-34C759?style=flat-square" alt="Size" />
+  <img src="https://img.shields.io/badge/Size-~270%20KB%20Single%20EXE-34C759?style=flat-square" alt="Size" />
+  <img src="https://img.shields.io/badge/i18n-EN%20%7C%20%E4%B8%AD%E6%96%87-AF52DE?style=flat-square" alt="Bilingual EN/ZH" />
   <img src="https://img.shields.io/badge/Dependencies-Zero-FF9500?style=flat-square" alt="Zero Dependencies" />
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-00C7BE?style=flat-square" alt="MIT License" />
@@ -33,7 +36,7 @@
 
 Most desktop todo apps are either 200 MB Electron wrappers packed with ads and logins, or they lock away creation/completion dates so you can't adjust them when backlogging work. Spreadsheets give you full control over dates and filtering, but automating checkmarks and static timestamps in Excel quickly turns messy.
 
-**nbTodo** is built to stay out of your way: a **~260 KB single-file native Windows app** compiled directly with Windows' built-in `.NET Framework 4.x` WPF compiler. No installer, no account, no third-party dependencies — just a clean iOS-inspired floating todo list with local JSON storage and one-click Excel-friendly CSV export.
+**nbTodo** is built to stay out of your way: a **~270 KB single-file native Windows app** compiled directly with Windows' built-in `.NET Framework 4.x` WPF compiler. No installer, no account, no third-party dependencies — just a clean iOS-inspired floating todo list with live English/Chinese switching, local JSON storage, and one-click Excel-friendly CSV export.
 
 ---
 
@@ -57,7 +60,7 @@ Most desktop todo apps are either 200 MB Electron wrappers packed with ads and l
     </td>
     <td align="center" width="50%">
       <img src="docs/screenshots/settings-dark.png" alt="iOS-Styled Settings" width="100%" /><br />
-      <sub><b>iOS-Styled Settings</b> · Follow system theme, color presets &amp; start with Windows</sub>
+      <sub><b>iOS-Styled Settings</b> · Follow system theme, live EN/中文 toggle, color presets &amp; start with Windows</sub>
     </td>
   </tr>
 </table>
@@ -78,8 +81,8 @@ Most desktop todo apps are either 200 MB Electron wrappers packed with ads and l
 
 ### 2. Excel-Style Column Header Filtering & Sorting
 * **Status Column (`○ ⌄`)**: filter by All / Unfinished / Completed right from the checkbox header;
-* **Project Column (`项目 / 任务 ⌄`)**: filter by project with color indicators and live counts;
-* **Date Columns (`添加日期 ↑` / `完成日期`)**: click to toggle sorting by created or completed date (chronological earliest-first by default; completed tasks stay in place rather than jumping to the bottom);
+* **Project Column (`Project / Task ⌄`)**: filter by project with color indicators and live counts;
+* **Date Columns (`Created ↑` / `Completed`)**: click to toggle sorting by created or completed date (chronological earliest-first by default; completed tasks stay in place rather than jumping to the bottom);
 * Inline search bar and circular `+` modal trigger (`Ctrl + N`) integrated cleanly into the top bar, plus a one-click filter reset when any filter is active.
 
 ### 3. Automatic & Editable Dates
@@ -87,9 +90,10 @@ Most desktop todo apps are either 200 MB Electron wrappers packed with ads and l
 * Click any date to open a custom iOS-style circular calendar popover with `Today` / `Yesterday` / `Clear` shortcuts and direct `YYYY-MM-DD` manual input;
 * Double-click any task title (or click `✎`) to edit title, project, and both dates in one sheet.
 
-### 4. Apple HIG Visual Polish & System Integration (`⚙`)
+### 4. Apple HIG Visual Polish, Bilingual UI & System Integration (`⚙`)
 * **Appearance**: `Light`, `Dark`, or `Auto` (automatically follows Windows Dark/Light mode in real time);
 * **Color Customization**: 7 iOS system accent colors and 6 adaptive window background tints;
+* **Bilingual UI (`EN` | `中文`)**: defaults to English with live switching between English and Simplified Chinese directly in Settings (including system tray menu and CSV headers) — no restart needed;
 * **System Options**: Start with Windows (`HKCU\...\Run`, no admin rights needed), customizable Close (`×`) behavior (`Minimize to Taskbar` / `Hide to Tray` / `Exit`), 45%–100% opacity slider, and single-instance wake support.
 
 ### 5. Local-First Storage & Excel Compatibility
@@ -127,12 +131,13 @@ powershell -ExecutionPolicy Bypass -File .\src\build.ps1
 This generates the multi-resolution app icon and outputs `nbTodo.exe` in the project root. Double-click `nbTodo.exe` to run — `todos.json` will be created automatically in the same folder.
 
 <details>
-<summary>📂 Project Structure (4 pure C# source files)</summary>
+<summary>📂 Project Structure (5 pure C# source files)</summary>
 
 ```text
 nbTodo/
 ├── src/
 │   ├── Program.cs          # Entry point & single-instance wake handling
+│   ├── L10n.cs             # Lightweight built-in English / Simplified Chinese localization
 │   ├── Models.cs           # Data models, atomic JSON store, CSV export & Windows startup helper
 │   ├── ThemeManager.cs     # iOS HIG palettes, live system theme detection & custom WPF styles
 │   ├── MainWindow.cs       # Dual-mode window, Excel-style column filters, calendar & Settings sheet
@@ -141,7 +146,8 @@ nbTodo/
 ├── docs/screenshots/       # Showcase screenshots
 ├── .github/ISSUE_TEMPLATE/ # Issue templates
 ├── LICENSE                 # MIT License
-└── README.md
+├── README.md               # English documentation
+└── README_zh.md            # Simplified Chinese documentation
 ```
 
 </details>
@@ -154,6 +160,6 @@ nbTodo/
 
 * 🐛 **Found a bug or DPI/multi-monitor quirk?** → [Open a Bug Report](https://github.com/krisniu66/nbTodo/issues/new?template=bug_report.md)
 * 💡 **Have an idea or UI nitpick?** → [Share a Suggestion](https://github.com/krisniu66/nbTodo/issues/new?template=feature_request.md) — even a tiny layout tweak or UX thought is welcome!
-* 🔧 **Want to contribute code?** The entire codebase is 4 dependency-free C# files that rebuild in 1 second with `.\src\build.ps1`. Forks and Pull Requests are always welcome.
+* 🔧 **Want to contribute code?** The entire codebase is 5 dependency-free C# files that rebuild in 1 second with `.\src\build.ps1`. Forks and Pull Requests are always welcome.
 
 If **nbTodo** keeps your desktop a little calmer, consider giving it a **⭐ Star**!

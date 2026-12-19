@@ -59,6 +59,7 @@ namespace NbTodo
         private TextBox _searchBox;
         private TextBlock _searchPlaceholder;
         private Button _btnClearSearch;
+        private Button _btnAddHeader;
         private Button _btnSwitchMode;
         private Button _btnLock;
         private Button _btnPin;
@@ -75,6 +76,7 @@ namespace NbTodo
         private StackPanel _compactListPanel;
         private Border _compactUndoBar;
         private TextBlock _compactUndoMsg;
+        private Button _compactUndoBtn;
 
         // Full view controls (Excel-style column headers + grouped list)
         private Grid _fullView;
@@ -82,6 +84,7 @@ namespace NbTodo
         private Button _colProjectBtn;
         private Button _colCreatedSortBtn;
         private Button _colCompletedSortBtn;
+        private TextBlock _colActionsHeader;
         private Popup _statusFilterPopup;
         private StackPanel _statusFilterList;
         private Popup _projectFilterPopup;
@@ -89,21 +92,32 @@ namespace NbTodo
         private StackPanel _fullListPanel;
         private Border _fullUndoBar;
         private TextBlock _fullUndoMsg;
+        private Button _fullUndoBtn;
         private TextBlock _fullStatsText;
         private Button _btnResetFilter;
+        private Button _btnExport;
         private Slider _fullOpacitySlider;
 
         // Date Picker Popup controls
         private Popup _datePopup;
         private TextBlock _datePopTitle;
+        private Button _datePopTodayBtn;
+        private Button _datePopYestBtn;
         private Button _datePopClearBtn;
+        private Button _datePopApplyBtn;
         private TextBlock _calMonthLabel;
+        private UniformGrid _calWeekdaysGrid;
         private UniformGrid _calDaysGrid;
         private TextBox _dateManualBox;
 
         // Add / Edit Modal controls
         private Border _editOverlay;
         private TextBlock _editModalTitle;
+        private TextBlock _editTitleLbl;
+        private TextBlock _editProjectLbl;
+        private TextBlock _editCreatedLbl;
+        private TextBlock _editCompletedLbl;
+        private Button _editCancelBtn;
         private Button _editSaveBtn;
         private TextBox _editTitleBox;
         private ComboBox _editProjectCombo;
@@ -113,17 +127,31 @@ namespace NbTodo
 
         // Settings Modal controls (Apple iOS Settings HIG)
         private Border _settingsOverlay;
+        private Button _setResetBtn;
+        private TextBlock _setNavTitle;
+        private Button _setDoneBtn;
+        private TextBlock _setSecAppear;
+        private TextBlock _setLblTheme;
         private Button _setThemeLightBtn;
         private Button _setThemeDarkBtn;
         private Button _setThemeSystemBtn;
+        private TextBlock _setLblAccent;
         private StackPanel _accentSwatchesPanel;
+        private TextBlock _setLblBg;
         private Button _setBgPickerBtn;
         private Popup _setBgPopup;
         private StackPanel _setBgPopupList;
+        private TextBlock _setSecGeneral;
+        private TextBlock _setLblLang;
+        private Button _setLangEnBtn;
+        private Button _setLangZhBtn;
+        private TextBlock _setLblAutoStart;
         private CheckBox _setAutoStartSwitch;
+        private TextBlock _setLblClose;
         private Button _setClosePickerBtn;
         private Popup _setClosePopup;
         private StackPanel _setClosePopupList;
+        private TextBlock _setQuitTxt;
 
         // Notice Pill
         private Border _noticeBorder;
@@ -131,7 +159,12 @@ namespace NbTodo
 
         // System Tray
         private WinForms.NotifyIcon _trayIcon;
+        private WinForms.ToolStripMenuItem _trayShowHideMenu;
+        private WinForms.ToolStripMenuItem _trayModeMenu;
         private WinForms.ToolStripMenuItem _trayTopmostMenu;
+        private WinForms.ToolStripMenuItem _trayThemeMenu;
+        private WinForms.ToolStripMenuItem _traySettingsMenu;
+        private WinForms.ToolStripMenuItem _trayQuitMenu;
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
@@ -147,6 +180,7 @@ namespace NbTodo
         public MainWindow()
         {
             _data = DataStore.Load();
+            L10n.SetLanguage(_data.Settings.Language);
 
             Title = "nbTodo";
             WindowStyle = WindowStyle.None;
@@ -156,7 +190,7 @@ namespace NbTodo
             ShowInTaskbar = true;
             UseLayoutRounding = true;
             SnapsToDevicePixels = true;
-            FontFamily = new FontFamily("PingFang SC, Microsoft YaHei UI, Segoe UI");
+            FontFamily = new FontFamily("Segoe UI, PingFang SC, Microsoft YaHei UI");
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
 
             ThemeManager.ApplyTheme(Application.Current.Resources, IsDark(), _data.Settings.AccentColor, _data.Settings.BgPreset);
@@ -182,9 +216,9 @@ namespace NbTodo
 
             // Restore topmost BEFORE applying pin visual tint
             Topmost = _data.Settings.Topmost;
-            ApplyThemeToDynamicParts();
             ApplyOpacity(_data.Settings.Opacity, false);
             ApplyModeLayout(IsCompactMode(), false);
+            ApplyLanguageUI();
 
             PreviewKeyDown += MainWindow_PreviewKeyDown;
             Closing += MainWindow_Closing;
@@ -311,16 +345,16 @@ namespace NbTodo
             _datePopup = BuildDatePopup();
             innerHost.Children.Add(_datePopup);
 
-            _statusFilterPopup = BuildColumnFilterPopup(out _statusFilterList, 132);
+            _statusFilterPopup = BuildColumnFilterPopup(out _statusFilterList, 146);
             innerHost.Children.Add(_statusFilterPopup);
 
             _projectFilterPopup = BuildColumnFilterPopup(out _projectFilterList, 178);
             innerHost.Children.Add(_projectFilterPopup);
 
-            _setBgPopup = BuildColumnFilterPopup(out _setBgPopupList, 148);
+            _setBgPopup = BuildColumnFilterPopup(out _setBgPopupList, 152);
             innerHost.Children.Add(_setBgPopup);
 
-            _setClosePopup = BuildColumnFilterPopup(out _setClosePopupList, 166);
+            _setClosePopup = BuildColumnFilterPopup(out _setClosePopupList, 184);
             innerHost.Children.Add(_setClosePopup);
 
             _outerBorder.Child = innerHost;
@@ -396,7 +430,7 @@ namespace NbTodo
             sbHost.Children.Add(_searchBox);
 
             _searchPlaceholder = new TextBlock();
-            _searchPlaceholder.Text = "搜索";
+            _searchPlaceholder.Text = L10n.T("Search", "搜索");
             _searchPlaceholder.FontSize = 11.5;
             _searchPlaceholder.VerticalAlignment = VerticalAlignment.Center;
             _searchPlaceholder.IsHitTestVisible = false;
@@ -420,16 +454,16 @@ namespace NbTodo
             searchBorder.Child = searchGrid;
             _headerFullTools.Children.Add(searchBorder);
 
-            Button addIconBtn = new Button();
-            addIconBtn.Style = ResStyle("PrimaryBtnStyle");
-            addIconBtn.Width = 26;
-            addIconBtn.Height = 26;
-            addIconBtn.Padding = new Thickness(0);
-            addIconBtn.Margin = new Thickness(7, 0, 0, 0);
-            addIconBtn.ToolTip = "添加新待办 (Ctrl+N)";
-            addIconBtn.Content = ThemeManager.MakeStrokeIcon("M 12 5 L 12 19 M 5 12 L 19 12", 13.5, 2.5);
-            addIconBtn.Click += delegate { OpenAddOverlay(); };
-            _headerFullTools.Children.Add(addIconBtn);
+            _btnAddHeader = new Button();
+            _btnAddHeader.Style = ResStyle("PrimaryBtnStyle");
+            _btnAddHeader.Width = 26;
+            _btnAddHeader.Height = 26;
+            _btnAddHeader.Padding = new Thickness(0);
+            _btnAddHeader.Margin = new Thickness(7, 0, 0, 0);
+            _btnAddHeader.ToolTip = L10n.T("Add task (Ctrl+N)", "添加新待办 (Ctrl+N)");
+            _btnAddHeader.Content = ThemeManager.MakeStrokeIcon("M 12 5 L 12 19 M 5 12 L 19 12", 13.5, 2.5);
+            _btnAddHeader.Click += delegate { OpenAddOverlay(); };
+            _headerFullTools.Children.Add(_btnAddHeader);
 
             Border vDiv = new Border();
             vDiv.Width = 1;
@@ -442,28 +476,28 @@ namespace NbTodo
             rightPanel.Children.Add(_headerFullTools);
 
             // Pure Icon Mode Switch
-            _btnSwitchMode = MakeHeaderIconBtn("切换精简浮窗 / 完整模式", "IconBtnStyle");
+            _btnSwitchMode = MakeHeaderIconBtn(L10n.T("Switch Compact / Full Mode", "切换精简浮窗 / 完整模式"), "IconBtnStyle");
             _btnSwitchMode.Click += delegate { ToggleMode(); };
             rightPanel.Children.Add(_btnSwitchMode);
 
             // Compact-only Lock Button (Prevents accidental drag, resize, click)
-            _btnLock = MakeHeaderIconBtn("锁定浮窗（防误触）", "IconBtnStyle");
+            _btnLock = MakeHeaderIconBtn(L10n.T("Lock widget (anti-misclick)", "锁定浮窗（防误触）"), "IconBtnStyle");
             _btnLock.Click += delegate { ToggleCompactLock(); };
             rightPanel.Children.Add(_btnLock);
 
             // Pin Button (iOS Notes Orange when active)
-            _btnPin = MakeHeaderIconBtn("始终置顶（悬浮窗）", "IconBtnStyle");
+            _btnPin = MakeHeaderIconBtn(L10n.T("Always on top", "始终置顶（悬浮窗）"), "IconBtnStyle");
             _btnPin.Content = ThemeManager.MakeFillIcon("M16 3l5 5-2 2-2-1-4 4 1 4-2 2-4-4-5 5-1-1 5-5-4-4 2-2 4 1 4-4-1-2 2-2z", 12.5);
             _btnPin.Click += delegate { ToggleTopmost(); };
             rightPanel.Children.Add(_btnPin);
 
             // Theme Toggle
-            _btnTheme = MakeHeaderIconBtn("切换浅色 / 深色外观", "IconBtnStyle");
+            _btnTheme = MakeHeaderIconBtn(L10n.T("Cycle Light / Dark / Auto theme", "切换浅色 / 深色外观"), "IconBtnStyle");
             _btnTheme.Click += delegate { ToggleTheme(); };
             rightPanel.Children.Add(_btnTheme);
 
             // Settings Gear Icon
-            _btnSettings = MakeHeaderIconBtn("设置（颜色与关闭行为）", "IconBtnStyle");
+            _btnSettings = MakeHeaderIconBtn(L10n.T("Settings", "设置（外观、语言与常规）"), "IconBtnStyle");
             _btnSettings.Content = ThemeManager.MakeStrokeIcon(
                 "M 12 8.8 A 3.2 3.2 0 1 0 12 15.2 A 3.2 3.2 0 1 0 12 8.8 Z M 19.4 15 A 1.65 1.65 0 0 0 19.73 16.82 L 19.79 16.88 A 2 2 0 1 1 16.96 19.71 L 16.9 19.65 A 1.65 1.65 0 0 0 15.08 19.32 A 1.65 1.65 0 0 0 14.08 20.83 L 14.08 21 A 2 2 0 1 1 10.08 21 L 10.08 20.91 A 1.65 1.65 0 0 0 9 19.4 A 1.65 1.65 0 0 0 7.18 19.73 L 7.12 19.79 A 2 2 0 1 1 4.29 16.96 L 4.35 16.9 A 1.65 1.65 0 0 0 4.68 15.08 A 1.65 1.65 0 0 0 3.17 14.08 L 3 14.08 A 2 2 0 1 1 3 10.08 L 3.09 10.08 A 1.65 1.65 0 0 0 4.6 9 A 1.65 1.65 0 0 0 4.27 7.18 L 4.21 7.12 A 2 2 0 1 1 7.04 4.29 L 7.1 4.35 A 1.65 1.65 0 0 0 8.92 4.68 L 9 4.68 A 1.65 1.65 0 0 0 10 3.17 L 10 3 A 2 2 0 1 1 14 3 L 14 3.09 A 1.65 1.65 0 0 0 15 4.6 A 1.65 1.65 0 0 0 16.82 4.27 L 16.88 4.21 A 2 2 0 1 1 19.71 7.04 L 19.65 7.1 A 1.65 1.65 0 0 0 19.32 8.92 L 19.32 9 A 1.65 1.65 0 0 0 20.83 10 L 21 10 A 2 2 0 1 1 21 14 L 20.91 14 A 1.65 1.65 0 0 0 19.4 15 Z",
                 13.5, 1.85);
@@ -471,18 +505,18 @@ namespace NbTodo
             rightPanel.Children.Add(_btnSettings);
 
             // Collapse Toggle
-            _btnCollapse = MakeHeaderIconBtn("折叠为标题栏 / 展开（也可双击标题栏）", "IconBtnStyle");
+            _btnCollapse = MakeHeaderIconBtn(L10n.T("Collapse / Expand (or double-click header)", "折叠为标题栏 / 展开（也可双击标题栏）"), "IconBtnStyle");
             _btnCollapse.Click += delegate { ToggleCollapse(); };
             rightPanel.Children.Add(_btnCollapse);
 
             // Hide to Tray (Full mode only)
-            _btnTray = MakeHeaderIconBtn("隐藏到右下角系统托盘", "IconBtnStyle");
+            _btnTray = MakeHeaderIconBtn(L10n.T("Hide to system tray", "隐藏到右下角系统托盘"), "IconBtnStyle");
             _btnTray.Content = ThemeManager.MakeStrokeIcon("M 5 12 L 19 12", 12.5, 2.1);
             _btnTray.Click += delegate { HideToTray(); };
             rightPanel.Children.Add(_btnTray);
 
             // Close (respects CloseBehavior setting)
-            _btnClose = MakeHeaderIconBtn("关闭", "DangerIconBtnStyle");
+            _btnClose = MakeHeaderIconBtn(L10n.T("Close", "关闭"), "DangerIconBtnStyle");
             _btnClose.Content = ThemeManager.MakeStrokeIcon("M 17.5 6.5 L 6.5 17.5 M 6.5 6.5 L 17.5 17.5", 12, 2.1);
             _btnClose.Click += delegate { HandleCloseButtonClick(); };
             rightPanel.Children.Add(_btnClose);
@@ -548,7 +582,7 @@ namespace NbTodo
             Grid.SetRow(sv, 0);
             g.Children.Add(sv);
 
-            _compactUndoBar = BuildUndoBar(out _compactUndoMsg);
+            _compactUndoBar = BuildUndoBar(out _compactUndoMsg, out _compactUndoBtn);
             _compactUndoBar.Margin = new Thickness(10, 0, 10, 10);
             Grid.SetRow(_compactUndoBar, 1);
             g.Children.Add(_compactUndoBar);
@@ -575,9 +609,9 @@ namespace NbTodo
             Grid chGrid = new Grid();
             chGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) }); // Status Filter over Checkboxes
             chGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // Project Filter over Titles
-            chGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) }); // Created Date Sort
-            chGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) }); // Completed Date Sort
-            chGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(50) }); // Actions
+            chGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100) }); // Created Date Sort
+            chGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100) }); // Completed Date Sort
+            chGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(54) }); // Actions
 
             // Col 0: Status Filter Header (aligned over circular checkboxes)
             _colStatusBtn = new Button();
@@ -614,7 +648,8 @@ namespace NbTodo
             chGrid.Children.Add(_colCompletedSortBtn);
 
             // Col 4: Actions static label
-            chGrid.Children.Add(MakeColHeader("操作", 4, HorizontalAlignment.Right));
+            _colActionsHeader = MakeColHeader(L10n.T("Actions", "操作"), 4, HorizontalAlignment.Right);
+            chGrid.Children.Add(_colActionsHeader);
 
             colHeader.Child = chGrid;
             Grid.SetRow(colHeader, 0);
@@ -631,7 +666,7 @@ namespace NbTodo
             g.Children.Add(fullSv);
 
             // Row 2: Undo Bar
-            _fullUndoBar = BuildUndoBar(out _fullUndoMsg);
+            _fullUndoBar = BuildUndoBar(out _fullUndoMsg, out _fullUndoBtn);
             _fullUndoBar.Margin = new Thickness(14, 0, 14, 8);
             Grid.SetRow(_fullUndoBar, 2);
             g.Children.Add(_fullUndoBar);
@@ -651,14 +686,14 @@ namespace NbTodo
             opFull.Margin = new Thickness(0, 0, 10, 0);
             fRight.Children.Add(opFull);
 
-            Button exportBtn = new Button();
-            exportBtn.Style = ResStyle("IconBtnStyle");
-            exportBtn.Width = 26;
-            exportBtn.Height = 26;
-            exportBtn.ToolTip = "导出 CSV（Excel 可直接打开）";
-            exportBtn.Content = ThemeManager.MakeStrokeIcon("M 12 3 L 12 15 M 8 7 L 12 3 L 16 7 M 5 13 L 5 19 A 2 2 0 0 0 7 21 L 17 21 A 2 2 0 0 0 19 19 L 19 13", 13.5, 2.0);
-            exportBtn.Click += delegate { ExportCsvDialog(); };
-            fRight.Children.Add(exportBtn);
+            _btnExport = new Button();
+            _btnExport.Style = ResStyle("IconBtnStyle");
+            _btnExport.Width = 26;
+            _btnExport.Height = 26;
+            _btnExport.ToolTip = L10n.T("Export CSV (Excel-compatible)", "导出 CSV（Excel 可直接打开）");
+            _btnExport.Content = ThemeManager.MakeStrokeIcon("M 12 3 L 12 15 M 8 7 L 12 3 L 16 7 M 5 13 L 5 19 A 2 2 0 0 0 7 21 L 17 21 A 2 2 0 0 0 19 19 L 19 13", 13.5, 2.0);
+            _btnExport.Click += delegate { ExportCsvDialog(); };
+            fRight.Children.Add(_btnExport);
 
             DockPanel.SetDock(fRight, Dock.Right);
             fDock.Children.Add(fRight);
@@ -676,7 +711,7 @@ namespace NbTodo
             _btnResetFilter.Margin = new Thickness(8, 0, 0, 0);
             _btnResetFilter.FontSize = 11.5;
             _btnResetFilter.FontWeight = FontWeights.Medium;
-            _btnResetFilter.Content = "重置筛选";
+            _btnResetFilter.Content = L10n.T("Reset", "重置筛选");
             _btnResetFilter.SetResourceReference(Button.ForegroundProperty, "AccentBrush");
             _btnResetFilter.Visibility = Visibility.Collapsed;
             _btnResetFilter.Click += delegate
@@ -733,9 +768,9 @@ namespace NbTodo
             _datePopup.IsOpen = false;
             _statusFilterList.Children.Clear();
 
-            AddStatusMenuOption("all", "全部状态", null);
-            AddStatusMenuOption("active", "仅未完成", "BorderStrong");
-            AddStatusMenuOption("done", "仅已完成", "SuccessBrush");
+            AddStatusMenuOption("all", L10n.T("All Tasks", "全部状态"), null);
+            AddStatusMenuOption("active", L10n.T("Unfinished", "仅未完成"), "BorderStrong");
+            AddStatusMenuOption("done", L10n.T("Completed", "仅已完成"), "SuccessBrush");
 
             _statusFilterPopup.PlacementTarget = _colStatusBtn;
             _statusFilterPopup.IsOpen = true;
@@ -803,7 +838,7 @@ namespace NbTodo
             _projectFilterList.Children.Clear();
 
             bool dark = IsDark();
-            AddProjectMenuOption("__ALL__", "全部项目", _data.Tasks.Count, null);
+            AddProjectMenuOption("__ALL__", L10n.T("All Projects", "全部项目"), _data.Tasks.Count, null);
 
             List<string> projects = GetAllProjects();
             if (projects.Count > 0)
@@ -934,7 +969,7 @@ namespace NbTodo
             sl.Maximum = 100;
             sl.Width = 76;
             sl.VerticalAlignment = VerticalAlignment.Center;
-            sl.ToolTip = "调节透明度";
+            sl.ToolTip = L10n.T("Adjust opacity", "调节透明度");
             sl.ValueChanged += delegate
             {
                 if (_isInternalUpdating) return;
@@ -946,7 +981,7 @@ namespace NbTodo
             return sp;
         }
 
-        private Border BuildUndoBar(out TextBlock msgText)
+        private Border BuildUndoBar(out TextBlock msgText, out Button undoButton)
         {
             Border bar = new Border();
             bar.CornerRadius = new CornerRadius(12);
@@ -957,7 +992,7 @@ namespace NbTodo
             DockPanel dp = new DockPanel { LastChildFill = true };
 
             Button undoBtn = new Button();
-            undoBtn.Content = "撤销";
+            undoBtn.Content = L10n.T("Undo", "撤销");
             undoBtn.Background = Brushes.Transparent;
             undoBtn.BorderThickness = new Thickness(0);
             undoBtn.FontSize = 12.5;
@@ -978,6 +1013,7 @@ namespace NbTodo
 
             bar.Child = dp;
             msgText = tb;
+            undoButton = undoBtn;
             return bar;
         }
 
@@ -1020,18 +1056,18 @@ namespace NbTodo
 
             // iOS Tonal Quick Shortcuts
             UniformGrid quickGrid = new UniformGrid { Rows = 1, Margin = new Thickness(0, 0, 0, 10) };
-            Button btnToday = new Button { Style = ResStyle("PillBtnStyle"), Content = "今天", Margin = new Thickness(0, 0, 5, 0) };
-            btnToday.SetResourceReference(Button.BackgroundProperty, "AccentSoft");
-            btnToday.SetResourceReference(Button.ForegroundProperty, "AccentBrush");
-            btnToday.FontWeight = FontWeights.SemiBold;
-            btnToday.Click += delegate { ApplyDateFromPopup(DateTime.Today.ToString("yyyy-MM-dd")); };
-            quickGrid.Children.Add(btnToday);
+            _datePopTodayBtn = new Button { Style = ResStyle("PillBtnStyle"), Content = L10n.T("Today", "今天"), Margin = new Thickness(0, 0, 5, 0) };
+            _datePopTodayBtn.SetResourceReference(Button.BackgroundProperty, "AccentSoft");
+            _datePopTodayBtn.SetResourceReference(Button.ForegroundProperty, "AccentBrush");
+            _datePopTodayBtn.FontWeight = FontWeights.SemiBold;
+            _datePopTodayBtn.Click += delegate { ApplyDateFromPopup(DateTime.Today.ToString("yyyy-MM-dd")); };
+            quickGrid.Children.Add(_datePopTodayBtn);
 
-            Button btnYest = new Button { Style = ResStyle("PillBtnStyle"), Content = "昨天", Margin = new Thickness(2, 0, 2, 0) };
-            btnYest.Click += delegate { ApplyDateFromPopup(DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd")); };
-            quickGrid.Children.Add(btnYest);
+            _datePopYestBtn = new Button { Style = ResStyle("PillBtnStyle"), Content = L10n.T("Yesterday", "昨天"), Margin = new Thickness(2, 0, 2, 0) };
+            _datePopYestBtn.Click += delegate { ApplyDateFromPopup(DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd")); };
+            quickGrid.Children.Add(_datePopYestBtn);
 
-            _datePopClearBtn = new Button { Style = ResStyle("PillBtnStyle"), Content = "清除", Margin = new Thickness(5, 0, 0, 0) };
+            _datePopClearBtn = new Button { Style = ResStyle("PillBtnStyle"), Content = L10n.T("Clear", "清除"), Margin = new Thickness(5, 0, 0, 0) };
             _datePopClearBtn.SetResourceReference(Button.BackgroundProperty, "DangerSoft");
             _datePopClearBtn.SetResourceReference(Button.ForegroundProperty, "DangerBrush");
             _datePopClearBtn.FontWeight = FontWeights.Medium;
@@ -1073,15 +1109,9 @@ namespace NbTodo
             sp.Children.Add(nav);
 
             // Weekdays
-            UniformGrid wk = new UniformGrid { Columns = 7, Margin = new Thickness(0, 0, 0, 5) };
-            string[] days = new string[] { "一", "二", "三", "四", "五", "六", "日" };
-            for (int i = 0; i < days.Length; i++)
-            {
-                TextBlock d = new TextBlock { Text = days[i], FontSize = 11.5, FontWeight = FontWeights.Medium, HorizontalAlignment = HorizontalAlignment.Center };
-                d.SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
-                wk.Children.Add(d);
-            }
-            sp.Children.Add(wk);
+            _calWeekdaysGrid = new UniformGrid { Columns = 7, Margin = new Thickness(0, 0, 0, 5) };
+            RebuildCalendarWeekdays();
+            sp.Children.Add(_calWeekdaysGrid);
 
             // Circular Days Grid
             _calDaysGrid = new UniformGrid { Columns = 7 };
@@ -1093,10 +1123,10 @@ namespace NbTodo
             sp.Children.Add(sep);
 
             DockPanel man = new DockPanel();
-            Button applyBtn = new Button { Style = ResStyle("PrimaryBtnStyle"), Content = "确定", Height = 28, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(7, 0, 0, 0) };
-            applyBtn.Click += delegate { ApplyManualDateInput(); };
-            DockPanel.SetDock(applyBtn, Dock.Right);
-            man.Children.Add(applyBtn);
+            _datePopApplyBtn = new Button { Style = ResStyle("PrimaryBtnStyle"), Content = L10n.T("Apply", "确定"), Height = 28, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(7, 0, 0, 0) };
+            _datePopApplyBtn.Click += delegate { ApplyManualDateInput(); };
+            DockPanel.SetDock(_datePopApplyBtn, Dock.Right);
+            man.Children.Add(_datePopApplyBtn);
 
             Border manInputBd = new Border { CornerRadius = new CornerRadius(9), Height = 28 };
             manInputBd.SetResourceReference(Border.BackgroundProperty, "BgSurface2");
@@ -1121,6 +1151,19 @@ namespace NbTodo
             return pop;
         }
 
+        private void RebuildCalendarWeekdays()
+        {
+            if (_calWeekdaysGrid == null) return;
+            _calWeekdaysGrid.Children.Clear();
+            string[] days = L10n.WeekdayLabels();
+            for (int i = 0; i < days.Length; i++)
+            {
+                TextBlock d = new TextBlock { Text = days[i], FontSize = 11.5, FontWeight = FontWeights.Medium, HorizontalAlignment = HorizontalAlignment.Center };
+                d.SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
+                _calWeekdaysGrid.Children.Add(d);
+            }
+        }
+
         private void OpenDatePopup(TaskItem task, string field, UIElement anchor)
         {
             _dateTargetTask = task;
@@ -1134,7 +1177,9 @@ namespace NbTodo
             _calYear = dt.Year;
             _calMonth = dt.Month;
 
-            _datePopTitle.Text = field == "CreatedDate" ? "修改添加日期" : "修改完成日期";
+            _datePopTitle.Text = field == "CreatedDate"
+                ? L10n.T("Edit Created Date", "修改添加日期")
+                : L10n.T("Edit Completed Date", "修改完成日期");
             _datePopClearBtn.Visibility = field == "CompletedDate" ? Visibility.Visible : Visibility.Collapsed;
             _dateManualBox.Text = cur;
 
@@ -1146,7 +1191,7 @@ namespace NbTodo
         private void RenderCalendarDays()
         {
             _calDaysGrid.Children.Clear();
-            _calMonthLabel.Text = string.Format("{0}年 {1}月", _calYear, _calMonth);
+            _calMonthLabel.Text = L10n.MonthLabel(_calYear, _calMonth);
 
             DateTime first = new DateTime(_calYear, _calMonth, 1);
             int offset = ((int)first.DayOfWeek + 6) % 7;
@@ -1210,7 +1255,9 @@ namespace NbTodo
             }
             if (!DataStore.IsValidDate(val))
             {
-                ShowNotice("日期格式应为 YYYY-MM-DD（例如 " + DateTime.Today.ToString("yyyy-MM-dd") + "）");
+                ShowNotice(L10n.T(
+                    "Use YYYY-MM-DD format (e.g. " + DateTime.Today.ToString("yyyy-MM-dd") + ")",
+                    "日期格式应为 YYYY-MM-DD（例如 " + DateTime.Today.ToString("yyyy-MM-dd") + "）"));
                 return;
             }
             ApplyDateFromPopup(val);
@@ -1271,16 +1318,18 @@ namespace NbTodo
             DockPanel.SetDock(closeBtn, Dock.Right);
             hdr.Children.Add(closeBtn);
 
-            _editModalTitle = new TextBlock { Text = "编辑任务", FontSize = 15, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+            _editModalTitle = new TextBlock { Text = L10n.T("Edit Task", "编辑任务"), FontSize = 15, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
             _editModalTitle.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
             hdr.Children.Add(_editModalTitle);
             sp.Children.Add(hdr);
 
-            sp.Children.Add(MakeFieldLabel("任务内容"));
+            _editTitleLbl = MakeFieldLabel(L10n.T("Task", "任务内容"));
+            sp.Children.Add(_editTitleLbl);
             _editTitleBox = MakeThemedTextBox();
             sp.Children.Add(WrapInput(_editTitleBox, 0, 12));
 
-            sp.Children.Add(MakeFieldLabel("项目名称"));
+            _editProjectLbl = MakeFieldLabel(L10n.T("Project", "项目名称"));
+            sp.Children.Add(_editProjectLbl);
             _editProjectCombo = new ComboBox();
             _editProjectCombo.Style = ResStyle("FlatComboStyle");
             _editProjectCombo.IsEditable = true;
@@ -1294,14 +1343,16 @@ namespace NbTodo
             dateRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
             StackPanel leftD = new StackPanel();
-            leftD.Children.Add(MakeFieldLabel("添加日期"));
+            _editCreatedLbl = MakeFieldLabel(L10n.T("Created Date", "添加日期"));
+            leftD.Children.Add(_editCreatedLbl);
             _editCreatedBox = MakeThemedTextBox();
             leftD.Children.Add(WrapInput(_editCreatedBox, 0, 0));
             Grid.SetColumn(leftD, 0);
             dateRow.Children.Add(leftD);
 
             StackPanel rightD = new StackPanel();
-            rightD.Children.Add(MakeFieldLabel("完成日期（留空未完成）"));
+            _editCompletedLbl = MakeFieldLabel(L10n.T("Completed (optional)", "完成日期（留空未完成）"));
+            rightD.Children.Add(_editCompletedLbl);
             _editCompletedBox = MakeThemedTextBox();
             rightD.Children.Add(WrapInput(_editCompletedBox, 0, 0));
             Grid.SetColumn(rightD, 2);
@@ -1316,11 +1367,11 @@ namespace NbTodo
             sp.Children.Add(_editErrorText);
 
             StackPanel btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
-            Button cancelBtn = new Button { Style = ResStyle("PillBtnStyle"), Content = "取消", Height = 32, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0) };
-            cancelBtn.Click += delegate { CloseEditOverlay(); };
-            btns.Children.Add(cancelBtn);
+            _editCancelBtn = new Button { Style = ResStyle("PillBtnStyle"), Content = L10n.T("Cancel", "取消"), Height = 32, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0) };
+            _editCancelBtn.Click += delegate { CloseEditOverlay(); };
+            btns.Children.Add(_editCancelBtn);
 
-            _editSaveBtn = new Button { Style = ResStyle("PrimaryBtnStyle"), Content = "保存", Height = 32, Padding = new Thickness(18, 0, 18, 0) };
+            _editSaveBtn = new Button { Style = ResStyle("PrimaryBtnStyle"), Content = L10n.T("Save", "保存"), Height = 32, Padding = new Thickness(18, 0, 18, 0) };
             _editSaveBtn.Click += delegate { SaveEditOverlay(); };
             btns.Children.Add(_editSaveBtn);
             sp.Children.Add(btns);
@@ -1366,7 +1417,7 @@ namespace NbTodo
             sheetLayout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(44) }); // iOS Nav Bar
             sheetLayout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); // Inset Grouped Body
 
-            // 1. iOS Navigation Bar: [恢复默认]  ---  设置  ---  [完成]
+            // 1. iOS Navigation Bar: [Reset]  ---  Settings  ---  [Done]
             Border navBar = new Border();
             navBar.CornerRadius = new CornerRadius(15, 15, 0, 0);
             navBar.Padding = new Thickness(12, 0, 12, 0);
@@ -1375,52 +1426,52 @@ namespace NbTodo
             navBar.SetResourceReference(Border.BorderBrushProperty, "SeparatorColor");
 
             Grid navGrid = new Grid();
-            Button resetTextBtn = new Button
+            _setResetBtn = new Button
             {
                 Style = ResStyle("IconBtnStyle"),
-                Content = "恢复默认",
+                Content = L10n.T("Reset", "恢复默认"),
                 FontSize = 12.5,
                 Padding = new Thickness(6, 4, 6, 4),
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            resetTextBtn.SetResourceReference(Button.ForegroundProperty, "TextSecondary");
-            resetTextBtn.ToolTip = "恢复默认配色与外观";
-            resetTextBtn.Click += delegate
+            _setResetBtn.SetResourceReference(Button.ForegroundProperty, "TextSecondary");
+            _setResetBtn.ToolTip = L10n.T("Reset theme & colors to default", "恢复默认配色与外观");
+            _setResetBtn.Click += delegate
             {
                 _data.Settings.Theme = "System";
                 _data.Settings.AccentColor = "Blue";
                 _data.Settings.BgPreset = "Default";
                 ApplyCurrentColorTheme();
                 SaveDataSafe();
-                ShowNotice("已恢复默认外观与配色");
+                ShowNotice(L10n.T("Theme & colors reset to default", "已恢复默认外观与配色"));
             };
-            navGrid.Children.Add(resetTextBtn);
+            navGrid.Children.Add(_setResetBtn);
 
-            TextBlock navTitle = new TextBlock
+            _setNavTitle = new TextBlock
             {
-                Text = "设置",
+                Text = L10n.T("Settings", "设置"),
                 FontSize = 14,
                 FontWeight = FontWeights.SemiBold,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            navTitle.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
-            navGrid.Children.Add(navTitle);
+            _setNavTitle.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+            navGrid.Children.Add(_setNavTitle);
 
-            Button doneTextBtn = new Button
+            _setDoneBtn = new Button
             {
                 Style = ResStyle("IconBtnStyle"),
-                Content = "完成",
+                Content = L10n.T("Done", "完成"),
                 FontSize = 13,
                 FontWeight = FontWeights.SemiBold,
                 Padding = new Thickness(8, 4, 8, 4),
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            doneTextBtn.SetResourceReference(Button.ForegroundProperty, "AccentBrush");
-            doneTextBtn.Click += delegate { CloseSettingsOverlay(); };
-            navGrid.Children.Add(doneTextBtn);
+            _setDoneBtn.SetResourceReference(Button.ForegroundProperty, "AccentBrush");
+            _setDoneBtn.Click += delegate { CloseSettingsOverlay(); };
+            navGrid.Children.Add(_setDoneBtn);
 
             navBar.Child = navGrid;
             Grid.SetRow(navBar, 0);
@@ -1434,70 +1485,88 @@ namespace NbTodo
 
             StackPanel sp = new StackPanel();
 
-            // --- Section 1: 外观 ---
-            sp.Children.Add(MakeSettingsSectionHeader("外观"));
+            // --- Section 1: Appearance ---
+            _setSecAppear = MakeSettingsSectionHeader(L10n.T("Appearance", "外观"));
+            sp.Children.Add(_setSecAppear);
 
             StackPanel appearRows = new StackPanel();
 
-            // Row 1.1: 外观模式 [浅色 | 深色 | 自动]
+            // Row 1.1: Theme [Light | Dark | Auto]
             Border themeSeg = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(2) };
             themeSeg.SetResourceReference(Border.BackgroundProperty, "BgSegTrackOnCard");
             StackPanel themeSegPanel = new StackPanel { Orientation = Orientation.Horizontal };
-            _setThemeLightBtn = new Button { Content = "浅色", Style = ResStyle("SegTabBtnStyle"), Padding = new Thickness(10, 2.5, 10, 2.5), FontSize = 12 };
+            _setThemeLightBtn = new Button { Content = L10n.T("Light", "浅色"), Style = ResStyle("SegTabBtnStyle"), Padding = new Thickness(10, 2.5, 10, 2.5), FontSize = 12 };
             _setThemeLightBtn.Click += delegate { SetThemeMode("Light"); };
-            _setThemeDarkBtn = new Button { Content = "深色", Style = ResStyle("SegTabBtnStyle"), Padding = new Thickness(10, 2.5, 10, 2.5), FontSize = 12 };
+            _setThemeDarkBtn = new Button { Content = L10n.T("Dark", "深色"), Style = ResStyle("SegTabBtnStyle"), Padding = new Thickness(10, 2.5, 10, 2.5), FontSize = 12 };
             _setThemeDarkBtn.Click += delegate { SetThemeMode("Dark"); };
-            _setThemeSystemBtn = new Button { Content = "自动", Style = ResStyle("SegTabBtnStyle"), Padding = new Thickness(10, 2.5, 10, 2.5), FontSize = 12, ToolTip = "跟随 Windows 系统深浅外观" };
+            _setThemeSystemBtn = new Button { Content = L10n.T("Auto", "自动"), Style = ResStyle("SegTabBtnStyle"), Padding = new Thickness(10, 2.5, 10, 2.5), FontSize = 12, ToolTip = L10n.T("Follow Windows light/dark theme", "跟随 Windows 系统深浅外观") };
             _setThemeSystemBtn.Click += delegate { SetThemeMode("System"); };
             themeSegPanel.Children.Add(_setThemeLightBtn);
             themeSegPanel.Children.Add(_setThemeDarkBtn);
             themeSegPanel.Children.Add(_setThemeSystemBtn);
             themeSeg.Child = themeSegPanel;
-            appearRows.Children.Add(MakeSettingsRow("外观模式", themeSeg));
+            appearRows.Children.Add(MakeSettingsRow(L10n.T("Theme", "外观模式"), themeSeg, out _setLblTheme));
             appearRows.Children.Add(MakeSettingsInsetSep());
 
-            // Row 1.2: 强调色 (7 compact 18px Apple macOS/iOS swatches on a single horizontal row)
+            // Row 1.2: Accent (7 compact 18px Apple macOS/iOS swatches on a single horizontal row)
             _accentSwatchesPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            appearRows.Children.Add(MakeSettingsRow("强调色", _accentSwatchesPanel));
+            appearRows.Children.Add(MakeSettingsRow(L10n.T("Accent", "强调色"), _accentSwatchesPanel, out _setLblAccent));
             appearRows.Children.Add(MakeSettingsInsetSep());
 
-            // Row 1.3: 背景色调 (Clean iOS right-aligned value picker -> Popover menu)
+            // Row 1.3: Background (Clean iOS right-aligned value picker -> Popover menu)
             _setBgPickerBtn = new Button { Style = ResStyle("ColHdrBtnStyle"), Padding = new Thickness(8, 4, 6, 4) };
             _setBgPickerBtn.Click += delegate { OpenBgPresetPopup(); };
-            appearRows.Children.Add(MakeSettingsRow("背景色调", _setBgPickerBtn));
+            appearRows.Children.Add(MakeSettingsRow(L10n.T("Background", "背景色调"), _setBgPickerBtn, out _setLblBg));
 
             Border appearCard = CreateInsetGroupedCard(appearRows);
             appearCard.Margin = new Thickness(0, 0, 0, 14);
             sp.Children.Add(appearCard);
 
-            // --- Section 2: 通用 ---
-            sp.Children.Add(MakeSettingsSectionHeader("通用"));
+            // --- Section 2: General ---
+            _setSecGeneral = MakeSettingsSectionHeader(L10n.T("General", "通用"));
+            sp.Children.Add(_setSecGeneral);
 
             StackPanel genRows = new StackPanel();
 
-            // Row 2.1: 开机自动启动 (iOS Green UISwitch)
+            // Row 2.1: Language [EN | 中文]
+            Border langSeg = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(2) };
+            langSeg.SetResourceReference(Border.BackgroundProperty, "BgSegTrackOnCard");
+            StackPanel langSegPanel = new StackPanel { Orientation = Orientation.Horizontal };
+            _setLangEnBtn = new Button { Content = "EN", Style = ResStyle("SegTabBtnStyle"), Padding = new Thickness(12, 2.5, 12, 2.5), FontSize = 12 };
+            _setLangEnBtn.Click += delegate { SetLanguageMode("en"); };
+            _setLangZhBtn = new Button { Content = "中文", Style = ResStyle("SegTabBtnStyle"), Padding = new Thickness(12, 2.5, 12, 2.5), FontSize = 12 };
+            _setLangZhBtn.Click += delegate { SetLanguageMode("zh"); };
+            langSegPanel.Children.Add(_setLangEnBtn);
+            langSegPanel.Children.Add(_setLangZhBtn);
+            langSeg.Child = langSegPanel;
+            genRows.Children.Add(MakeSettingsRow(L10n.T("Language", "语言"), langSeg, out _setLblLang));
+            genRows.Children.Add(MakeSettingsInsetSep());
+
+            // Row 2.2: Start with Windows (iOS Green UISwitch)
             _setAutoStartSwitch = new CheckBox();
             _setAutoStartSwitch.Style = ResStyle("IosSwitchStyle");
             _setAutoStartSwitch.VerticalAlignment = VerticalAlignment.Center;
-            _setAutoStartSwitch.ToolTip = "登录 Windows 时自动启动 nbTodo";
+            _setAutoStartSwitch.ToolTip = L10n.T("Launch nbTodo automatically at Windows sign-in", "登录 Windows 时自动启动 nbTodo");
             _setAutoStartSwitch.Click += delegate
             {
                 bool target = _setAutoStartSwitch.IsChecked == true;
                 bool ok = AutoStartManager.SetEnabled(target);
-                if (ok) ShowNotice(target ? "已开启开机自启" : "已关闭开机自启");
+                if (ok) ShowNotice(target
+                    ? L10n.T("Start with Windows enabled", "已开启开机自启")
+                    : L10n.T("Start with Windows disabled", "已关闭开机自启"));
                 else
                 {
                     _setAutoStartSwitch.IsChecked = AutoStartManager.IsEnabled();
-                    ShowNotice("修改开机自启失败，请检查系统安全软件拦截");
+                    ShowNotice(L10n.T("Failed to update startup setting", "修改开机自启失败，请检查系统安全软件拦截"));
                 }
             };
-            genRows.Children.Add(MakeSettingsRow("开机自动启动", _setAutoStartSwitch));
+            genRows.Children.Add(MakeSettingsRow(L10n.T("Start with Windows", "开机自动启动"), _setAutoStartSwitch, out _setLblAutoStart));
             genRows.Children.Add(MakeSettingsInsetSep());
 
-            // Row 2.2: 关闭按钮行为 (Clean iOS right-aligned value picker -> Popover menu)
+            // Row 2.3: Close Button (Clean iOS right-aligned value picker -> Popover menu)
             _setClosePickerBtn = new Button { Style = ResStyle("ColHdrBtnStyle"), Padding = new Thickness(8, 4, 6, 4) };
             _setClosePickerBtn.Click += delegate { OpenCloseBehaviorPopup(); };
-            genRows.Children.Add(MakeSettingsRow("关闭按钮行为", _setClosePickerBtn));
+            genRows.Children.Add(MakeSettingsRow(L10n.T("Close Button", "关闭按钮行为"), _setClosePickerBtn, out _setLblClose));
 
             Border genCard = CreateInsetGroupedCard(genRows);
             genCard.Margin = new Thickness(0, 0, 0, 14);
@@ -1515,16 +1584,16 @@ namespace NbTodo
             quitCardBtn.MouseEnter += delegate { quitCardBd.SetResourceReference(Border.BackgroundProperty, "BgRowHover"); };
             quitCardBtn.MouseLeave += delegate { quitCardBd.SetResourceReference(Border.BackgroundProperty, "BgSurface"); };
 
-            TextBlock quitTxt = new TextBlock
+            _setQuitTxt = new TextBlock
             {
-                Text = "退出 nbTodo",
+                Text = L10n.T("Quit nbTodo", "退出 nbTodo"),
                 FontSize = 13,
                 FontWeight = FontWeights.Medium,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            quitTxt.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
-            quitCardBd.Child = quitTxt;
+            _setQuitTxt.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
+            quitCardBd.Child = _setQuitTxt;
 
             ControlTemplate qTpl = new ControlTemplate(typeof(Button));
             qTpl.VisualTree = new FrameworkElementFactory(typeof(ContentPresenter));
@@ -1541,7 +1610,7 @@ namespace NbTodo
             return overlay;
         }
 
-        private Grid MakeSettingsRow(string label, UIElement rightControl)
+        private Grid MakeSettingsRow(string label, UIElement rightControl, out TextBlock labelTb)
         {
             Grid row = new Grid { Height = 40, Margin = new Thickness(14, 0, 12, 0) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -1563,6 +1632,7 @@ namespace NbTodo
             Grid.SetColumn(rightControl, 1);
             row.Children.Add(rightControl);
 
+            labelTb = lbl;
             return row;
         }
 
@@ -1615,7 +1685,7 @@ namespace NbTodo
                 dot.SetResourceReference(Ellipse.StrokeProperty, "BorderStrong");
                 left.Children.Add(dot);
 
-                TextBlock tb = new TextBlock { Text = bg.Label, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center };
+                TextBlock tb = new TextBlock { Text = L10n.BgLabel(bg.Key), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center };
                 tb.SetResourceReference(TextBlock.ForegroundProperty, selected ? "AccentBrush" : "TextPrimary");
                 if (selected) tb.FontWeight = FontWeights.SemiBold;
                 left.Children.Add(tb);
@@ -1644,9 +1714,9 @@ namespace NbTodo
             _setClosePopupList.Children.Clear();
             string cur = _data.Settings.CloseBehavior ?? "MinimizeToTaskbar";
 
-            AddCloseMenuOption("MinimizeToTaskbar", "最小化到任务栏", cur);
-            AddCloseMenuOption("MinimizeToTray", "隐藏到系统托盘", cur);
-            AddCloseMenuOption("Exit", "直接退出程序", cur);
+            AddCloseMenuOption("MinimizeToTaskbar", L10n.T("Minimize to Taskbar", "最小化到任务栏"), cur);
+            AddCloseMenuOption("MinimizeToTray", L10n.T("Hide to System Tray", "隐藏到系统托盘"), cur);
+            AddCloseMenuOption("Exit", L10n.T("Exit App", "直接退出程序"), cur);
 
             _setClosePopup.PlacementTarget = _setClosePickerBtn;
             _setClosePopup.IsOpen = true;
@@ -1708,6 +1778,12 @@ namespace NbTodo
             StyleSegTab(_setThemeDarkBtn, !followSys && dark);
             StyleSegTab(_setThemeSystemBtn, followSys);
 
+            if (_setLangEnBtn != null && _setLangZhBtn != null)
+            {
+                StyleSegTab(_setLangEnBtn, !L10n.IsZh);
+                StyleSegTab(_setLangZhBtn, L10n.IsZh);
+            }
+
             // Rebuild sleek single-row Apple Accent Color dots (18px, concentric white inner dot on selected)
             _accentSwatchesPanel.Children.Clear();
             for (int i = 0; i < ThemeManager.AccentPresets.Length; i++)
@@ -1721,7 +1797,7 @@ namespace NbTodo
                 sw.Margin = new Thickness(i == 0 ? 0 : 6, 0, 0, 0);
                 sw.Cursor = Cursors.Hand;
                 sw.FocusVisualStyle = null;
-                sw.ToolTip = p.Label;
+                sw.ToolTip = L10n.AccentLabel(p.Key);
 
                 Border outer = new Border();
                 outer.Width = 18;
@@ -1769,7 +1845,7 @@ namespace NbTodo
             };
             bgDot.SetResourceReference(Ellipse.StrokeProperty, "BorderStrong");
             bgVal.Children.Add(bgDot);
-            TextBlock bgName = new TextBlock { Text = curBg.Label, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0) };
+            TextBlock bgName = new TextBlock { Text = L10n.BgLabel(curBg.Key), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0) };
             bgName.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
             bgVal.Children.Add(bgName);
             bgVal.Children.Add(ThemeManager.MakeStrokeIcon("M 7 10 L 12 5 L 17 10 M 7 14 L 12 19 L 17 14", 11, 2.0));
@@ -1781,11 +1857,11 @@ namespace NbTodo
                 _setAutoStartSwitch.IsChecked = AutoStartManager.IsEnabled();
             }
 
-            // Update Close Behavior iOS Value Picker & outside Section Footer
+            // Update Close Behavior iOS Value Picker
             string cb = _data.Settings.CloseBehavior ?? "MinimizeToTaskbar";
-            string cbLabel = "最小化到任务栏";
-            if (string.Equals(cb, "MinimizeToTray", StringComparison.OrdinalIgnoreCase)) cbLabel = "隐藏到托盘";
-            else if (string.Equals(cb, "Exit", StringComparison.OrdinalIgnoreCase)) cbLabel = "直接退出";
+            string cbLabel = L10n.T("Minimize to Taskbar", "最小化到任务栏");
+            if (string.Equals(cb, "MinimizeToTray", StringComparison.OrdinalIgnoreCase)) cbLabel = L10n.T("Hide to Tray", "隐藏到托盘");
+            else if (string.Equals(cb, "Exit", StringComparison.OrdinalIgnoreCase)) cbLabel = L10n.T("Exit App", "直接退出");
 
             StackPanel cbVal = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             TextBlock cbTxt = new TextBlock { Text = cbLabel, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0) };
@@ -1793,6 +1869,91 @@ namespace NbTodo
             cbVal.Children.Add(cbTxt);
             cbVal.Children.Add(ThemeManager.MakeStrokeIcon("M 7 10 L 12 5 L 17 10 M 7 14 L 12 19 L 17 14", 11, 2.0));
             _setClosePickerBtn.Content = cbVal;
+        }
+
+        public void SetLanguageMode(string lang)
+        {
+            string normalized = string.Equals(lang, "zh", StringComparison.OrdinalIgnoreCase) ? "zh" : "en";
+            if (string.Equals(_data.Settings.Language, normalized, StringComparison.OrdinalIgnoreCase)) return;
+            _data.Settings.Language = normalized;
+            L10n.SetLanguage(normalized);
+            ApplyLanguageUI();
+            SaveDataSafe();
+        }
+
+        private void ApplyLanguageUI()
+        {
+            if (_searchPlaceholder != null) _searchPlaceholder.Text = L10n.T("Search", "搜索");
+            if (_btnAddHeader != null) _btnAddHeader.ToolTip = L10n.T("Add task (Ctrl+N)", "添加新待办 (Ctrl+N)");
+            if (_btnSwitchMode != null)
+                _btnSwitchMode.ToolTip = IsCompactMode()
+                    ? L10n.T("Switch to Full Mode", "切换到完整模式")
+                    : L10n.T("Switch to Compact Widget", "切换到精简浮窗");
+            if (_btnPin != null) _btnPin.ToolTip = L10n.T("Always on top", "始终置顶（悬浮窗）");
+            if (_btnSettings != null) _btnSettings.ToolTip = L10n.T("Settings", "设置（外观、语言与常规）");
+            if (_btnCollapse != null) _btnCollapse.ToolTip = L10n.T("Collapse / Expand (or double-click header)", "折叠为标题栏 / 展开（也可双击标题栏）");
+            if (_btnTray != null) _btnTray.ToolTip = L10n.T("Hide to system tray", "隐藏到右下角系统托盘");
+
+            if (_colActionsHeader != null) _colActionsHeader.Text = L10n.T("Actions", "操作");
+            if (_btnExport != null) _btnExport.ToolTip = L10n.T("Export CSV (Excel-compatible)", "导出 CSV（Excel 可直接打开）");
+            if (_btnResetFilter != null) _btnResetFilter.Content = L10n.T("Reset", "重置筛选");
+            if (_compactUndoBtn != null) _compactUndoBtn.Content = L10n.T("Undo", "撤销");
+            if (_fullUndoBtn != null) _fullUndoBtn.Content = L10n.T("Undo", "撤销");
+
+            if (_datePopTodayBtn != null) _datePopTodayBtn.Content = L10n.T("Today", "今天");
+            if (_datePopYestBtn != null) _datePopYestBtn.Content = L10n.T("Yesterday", "昨天");
+            if (_datePopClearBtn != null) _datePopClearBtn.Content = L10n.T("Clear", "清除");
+            if (_datePopApplyBtn != null) _datePopApplyBtn.Content = L10n.T("Apply", "确定");
+            RebuildCalendarWeekdays();
+
+            if (_editTitleLbl != null) _editTitleLbl.Text = L10n.T("Task", "任务内容");
+            if (_editProjectLbl != null) _editProjectLbl.Text = L10n.T("Project", "项目名称");
+            if (_editCreatedLbl != null) _editCreatedLbl.Text = L10n.T("Created Date", "添加日期");
+            if (_editCompletedLbl != null) _editCompletedLbl.Text = L10n.T("Completed (optional)", "完成日期（留空未完成）");
+            if (_editCancelBtn != null) _editCancelBtn.Content = L10n.T("Cancel", "取消");
+
+            if (_setResetBtn != null)
+            {
+                _setResetBtn.Content = L10n.T("Reset", "恢复默认");
+                _setResetBtn.ToolTip = L10n.T("Reset theme & colors to default", "恢复默认配色与外观");
+            }
+            if (_setNavTitle != null) _setNavTitle.Text = L10n.T("Settings", "设置");
+            if (_setDoneBtn != null) _setDoneBtn.Content = L10n.T("Done", "完成");
+            if (_setSecAppear != null) _setSecAppear.Text = L10n.T("Appearance", "外观");
+            if (_setLblTheme != null) _setLblTheme.Text = L10n.T("Theme", "外观模式");
+            if (_setThemeLightBtn != null) _setThemeLightBtn.Content = L10n.T("Light", "浅色");
+            if (_setThemeDarkBtn != null) _setThemeDarkBtn.Content = L10n.T("Dark", "深色");
+            if (_setThemeSystemBtn != null)
+            {
+                _setThemeSystemBtn.Content = L10n.T("Auto", "自动");
+                _setThemeSystemBtn.ToolTip = L10n.T("Follow Windows light/dark theme", "跟随 Windows 系统深浅外观");
+            }
+            if (_setLblAccent != null) _setLblAccent.Text = L10n.T("Accent", "强调色");
+            if (_setLblBg != null) _setLblBg.Text = L10n.T("Background", "背景色调");
+            if (_setSecGeneral != null) _setSecGeneral.Text = L10n.T("General", "通用");
+            if (_setLblLang != null) _setLblLang.Text = L10n.T("Language", "语言");
+            if (_setLblAutoStart != null) _setLblAutoStart.Text = L10n.T("Start with Windows", "开机自动启动");
+            if (_setAutoStartSwitch != null) _setAutoStartSwitch.ToolTip = L10n.T("Launch nbTodo automatically at Windows sign-in", "登录 Windows 时自动启动 nbTodo");
+            if (_setLblClose != null) _setLblClose.Text = L10n.T("Close Button", "关闭按钮行为");
+            if (_setQuitTxt != null) _setQuitTxt.Text = L10n.T("Quit nbTodo", "退出 nbTodo");
+
+            if (_trayShowHideMenu != null) _trayShowHideMenu.Text = L10n.T("Show / Hide Window", "显示 / 隐藏窗口");
+            if (_trayModeMenu != null) _trayModeMenu.Text = L10n.T("Switch Compact / Full Mode", "切换精简浮窗 / 完整模式");
+            if (_trayTopmostMenu != null) _trayTopmostMenu.Text = L10n.T("Always on Top", "始终置顶");
+            if (_trayThemeMenu != null) _trayThemeMenu.Text = L10n.T("Cycle Theme (Light / Dark / Auto)", "切换浅色 / 深色 / 跟随系统");
+            if (_traySettingsMenu != null) _traySettingsMenu.Text = L10n.T("Settings...", "设置...");
+            if (_trayQuitMenu != null) _trayQuitMenu.Text = L10n.T("Quit nbTodo", "退出程序");
+
+            if (_fullOpacitySlider != null)
+            {
+                int pct = (int)Math.Round(_data.Settings.Opacity * 100);
+                _fullOpacitySlider.ToolTip = L10n.T(string.Format("Opacity: {0}%", pct), string.Format("透明度：{0}%", pct));
+            }
+
+            ApplyThemeToDynamicParts();
+            UpdateFilterButtonsVisual();
+            RefreshSettingsUI();
+            RenderTasks();
         }
 
         private void SetThemeMode(string theme)
@@ -1826,11 +1987,11 @@ namespace NbTodo
             if (_btnClose == null) return;
             string cb = _data.Settings.CloseBehavior ?? "MinimizeToTaskbar";
             if (string.Equals(cb, "MinimizeToTaskbar", StringComparison.OrdinalIgnoreCase))
-                _btnClose.ToolTip = "最小化到任务栏（可在设置中修改）";
+                _btnClose.ToolTip = L10n.T("Minimize to taskbar (configurable in Settings)", "最小化到任务栏（可在设置中修改）");
             else if (string.Equals(cb, "MinimizeToTray", StringComparison.OrdinalIgnoreCase))
-                _btnClose.ToolTip = "隐藏到系统托盘（可在设置中修改）";
+                _btnClose.ToolTip = L10n.T("Hide to system tray (configurable in Settings)", "隐藏到系统托盘（可在设置中修改）");
             else
-                _btnClose.ToolTip = "退出程序";
+                _btnClose.ToolTip = L10n.T("Quit nbTodo", "退出程序");
         }
 
         private void HandleCloseButtonClick()
@@ -1895,8 +2056,8 @@ namespace NbTodo
         {
             _datePopup.IsOpen = false;
             _editingTask = null; // null indicates Add mode
-            _editModalTitle.Text = "添加任务";
-            _editSaveBtn.Content = "添加";
+            _editModalTitle.Text = L10n.T("New Task", "添加任务");
+            _editSaveBtn.Content = L10n.T("Add", "添加");
             _editTitleBox.Text = "";
             _editProjectCombo.Items.Clear();
             List<string> projects = GetAllProjects();
@@ -1916,8 +2077,8 @@ namespace NbTodo
         {
             _datePopup.IsOpen = false;
             _editingTask = task;
-            _editModalTitle.Text = "编辑任务";
-            _editSaveBtn.Content = "保存";
+            _editModalTitle.Text = L10n.T("Edit Task", "编辑任务");
+            _editSaveBtn.Content = L10n.T("Save", "保存");
             _editTitleBox.Text = task.Title;
             _editProjectCombo.Items.Clear();
             List<string> projects = GetAllProjects();
@@ -1942,27 +2103,27 @@ namespace NbTodo
             string title = (_editTitleBox.Text ?? "").Trim();
             if (string.IsNullOrEmpty(title))
             {
-                _editErrorText.Text = "任务内容不能为空";
+                _editErrorText.Text = L10n.T("Task title cannot be empty", "任务内容不能为空");
                 _editErrorText.Visibility = Visibility.Visible;
                 return;
             }
             string created = (_editCreatedBox.Text ?? "").Trim();
             if (!DataStore.IsValidDate(created))
             {
-                _editErrorText.Text = "添加日期格式应为 YYYY-MM-DD";
+                _editErrorText.Text = L10n.T("Created date must be YYYY-MM-DD", "添加日期格式应为 YYYY-MM-DD");
                 _editErrorText.Visibility = Visibility.Visible;
                 return;
             }
             string completed = (_editCompletedBox.Text ?? "").Trim();
             if (!string.IsNullOrEmpty(completed) && !DataStore.IsValidDate(completed))
             {
-                _editErrorText.Text = "完成日期格式应为 YYYY-MM-DD，或留空";
+                _editErrorText.Text = L10n.T("Completed date must be YYYY-MM-DD or blank", "完成日期格式应为 YYYY-MM-DD，或留空");
                 _editErrorText.Visibility = Visibility.Visible;
                 return;
             }
 
             string proj = (_editProjectCombo.Text ?? "").Trim();
-            if (string.IsNullOrEmpty(proj)) proj = "未分类";
+            if (string.IsNullOrEmpty(proj)) proj = L10n.T("General", "未分类");
 
             if (_editingTask == null)
             {
@@ -2078,14 +2239,18 @@ namespace NbTodo
             if (_fullStatsText != null)
             {
                 bool hasFilter = _statusFilter != "all" || _projectFilter != "__ALL__" || !string.IsNullOrWhiteSpace(_searchQuery);
-                _fullStatsText.Text = string.Format("共 {0} 项 · 已完成 {1} · 未完成 {2}", total, done, active);
+                _fullStatsText.Text = L10n.T(
+                    string.Format("Total {0} · Done {1} · Active {2}", total, done, active),
+                    string.Format("共 {0} 项 · 已完成 {1} · 未完成 {2}", total, done, active));
                 if (_btnResetFilter != null)
                     _btnResetFilter.Visibility = hasFilter ? Visibility.Visible : Visibility.Collapsed;
             }
 
             if (_trayIcon != null)
             {
-                _trayIcon.Text = string.Format("nbTodo（{0} 项未完成）", active);
+                _trayIcon.Text = L10n.T(
+                    string.Format("nbTodo ({0} active)", active),
+                    string.Format("nbTodo（{0} 项未完成）", active));
             }
         }
 
@@ -2128,7 +2293,7 @@ namespace NbTodo
                 };
                 TextBlock t1 = new TextBlock
                 {
-                    Text = _data.Tasks.Count > 0 ? "✓ 所有待办已完成" : "暂无待办事项",
+                    Text = _data.Tasks.Count > 0 ? L10n.T("✓ All tasks completed", "✓ 所有待办已完成") : L10n.T("No tasks yet", "暂无待办事项"),
                     FontSize = 14,
                     FontWeight = FontWeights.SemiBold,
                     HorizontalAlignment = HorizontalAlignment.Center
@@ -2139,7 +2304,7 @@ namespace NbTodo
                 Button goFull = new Button
                 {
                     Style = ResStyle("PillBtnStyle"),
-                    Content = "去完整模式添加任务",
+                    Content = L10n.T("Add tasks in Full Mode", "去完整模式添加任务"),
                     Margin = new Thickness(0, 12, 0, 0),
                     Padding = new Thickness(14, 6, 14, 6)
                 };
@@ -2234,7 +2399,9 @@ namespace NbTodo
             row.Margin = new Thickness(3, 1, 3, 1);
             row.Padding = new Thickness(9, 8.5, 10, 8.5);
             row.Background = Brushes.Transparent;
-            row.ToolTip = string.Format("项目：{0}\n添加日期：{1}\n（勾选即自动记录今天为完成日期）", task.Project, task.CreatedDate);
+            row.ToolTip = L10n.T(
+                string.Format("Project: {0}\nCreated: {1}\n(Checking records today as completed date)", task.Project, task.CreatedDate),
+                string.Format("项目：{0}\n添加日期：{1}\n（勾选即自动记录今天为完成日期）", task.Project, task.CreatedDate));
             AttachIosRowHover(row);
 
             Grid g = new Grid();
@@ -2244,13 +2411,15 @@ namespace NbTodo
             Button chk = BuildCheckButton(false);
             chk.VerticalAlignment = VerticalAlignment.Top;
             chk.Margin = new Thickness(0, 0.5, 0, 0);
-            chk.ToolTip = "勾选标记完成";
+            chk.ToolTip = L10n.T("Mark as completed", "勾选标记完成");
             chk.Click += delegate
             {
                 task.IsCompleted = true;
                 task.CompletedDate = DateTime.Today.ToString("yyyy-MM-dd");
                 SaveDataSafe();
-                ShowUndo("complete", task, -1, string.Format("已完成「{0}」", task.Title));
+                ShowUndo("complete", task, -1, L10n.T(
+                    string.Format("Completed \"{0}\"", task.Title),
+                    string.Format("已完成「{0}」", task.Title)));
                 RenderTasks();
             };
             Grid.SetColumn(chk, 0);
@@ -2296,10 +2465,10 @@ namespace NbTodo
             if (filtered.Count == 0)
             {
                 StackPanel empty = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 64, 0, 0) };
-                TextBlock t1 = new TextBlock { Text = "暂无匹配的任务", FontSize = 14, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
+                TextBlock t1 = new TextBlock { Text = L10n.T("No matching tasks", "暂无匹配的任务"), FontSize = 14, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
                 t1.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
                 empty.Children.Add(t1);
-                TextBlock t2 = new TextBlock { Text = "点击右上角 + 图标添加新任务，或调整筛选条件", FontSize = 12, Margin = new Thickness(0, 5, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };
+                TextBlock t2 = new TextBlock { Text = L10n.T("Click + in the top bar to add a task, or adjust filters", "点击右上角 + 图标添加新任务，或调整筛选条件"), FontSize = 12, Margin = new Thickness(0, 5, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };
                 t2.SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
                 empty.Children.Add(t2);
                 _fullListPanel.Children.Add(empty);
@@ -2398,13 +2567,15 @@ namespace NbTodo
             Grid g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(50) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(54) });
 
             // Col 0: Circular iOS Reminders CheckBox
             Button chk = BuildCheckButton(task.IsCompleted);
-            chk.ToolTip = task.IsCompleted ? "点击取消完成（清空完成日期）" : "点击标记完成（自动记录今天日期）";
+            chk.ToolTip = task.IsCompleted
+                ? L10n.T("Mark as unfinished (clears completed date)", "点击取消完成（清空完成日期）")
+                : L10n.T("Mark as completed (sets today's date)", "点击标记完成（自动记录今天日期）");
             chk.Click += delegate
             {
                 task.IsCompleted = !task.IsCompleted;
@@ -2423,7 +2594,7 @@ namespace NbTodo
             title.FontSize = 13;
             title.FontWeight = FontWeights.Normal;
             title.TextWrapping = TextWrapping.Wrap;
-            title.ToolTip = "双击编辑任务";
+            title.ToolTip = L10n.T("Double-click to edit", "双击编辑任务");
             if (task.IsCompleted)
             {
                 title.TextDecorations = TextDecorations.Strikethrough;
@@ -2445,7 +2616,7 @@ namespace NbTodo
             Button createdBtn = new Button();
             createdBtn.Style = ResStyle("DateChipBtnStyle");
             createdBtn.Content = task.CreatedDate;
-            createdBtn.ToolTip = "点击修改添加日期";
+            createdBtn.ToolTip = L10n.T("Click to edit created date", "点击修改添加日期");
             createdBtn.HorizontalAlignment = HorizontalAlignment.Center;
             createdBtn.VerticalAlignment = VerticalAlignment.Center;
             createdBtn.Click += delegate { OpenDatePopup(task, "CreatedDate", createdBtn); };
@@ -2462,13 +2633,13 @@ namespace NbTodo
                 compBtn.Content = task.CompletedDate;
                 compBtn.SetResourceReference(Button.ForegroundProperty, "SuccessBrush");
                 compBtn.FontWeight = FontWeights.Medium;
-                compBtn.ToolTip = "点击修改或清除完成日期";
+                compBtn.ToolTip = L10n.T("Click to edit or clear completed date", "点击修改或清除完成日期");
             }
             else
             {
                 compBtn.Content = "—";
                 compBtn.SetResourceReference(Button.ForegroundProperty, "TextMuted");
-                compBtn.ToolTip = "点击补填完成日期（将自动标记为已完成）";
+                compBtn.ToolTip = L10n.T("Click to set completed date (marks as completed)", "点击补填完成日期（将自动标记为已完成）");
             }
             compBtn.Click += delegate { OpenDatePopup(task, "CompletedDate", compBtn); };
             Grid.SetColumn(compBtn, 3);
@@ -2479,12 +2650,12 @@ namespace NbTodo
             row.MouseEnter += delegate { actions.Opacity = 1.0; };
             row.MouseLeave += delegate { actions.Opacity = 0.42; };
 
-            Button editBtn = new Button { Style = ResStyle("IconBtnStyle"), Width = 23, Height = 23, ToolTip = "编辑任务" };
+            Button editBtn = new Button { Style = ResStyle("IconBtnStyle"), Width = 23, Height = 23, ToolTip = L10n.T("Edit task", "编辑任务") };
             editBtn.Content = ThemeManager.MakeStrokeIcon("M 12 20 L 21 20 M 16.5 3.5 L 20.5 7.5 L 7 21 L 3 21 L 3 17 Z", 12, 2.0);
             editBtn.Click += delegate { OpenEditOverlay(task); };
             actions.Children.Add(editBtn);
 
-            Button delBtn = new Button { Style = ResStyle("DangerIconBtnStyle"), Width = 23, Height = 23, Margin = new Thickness(2, 0, 0, 0), ToolTip = "删除任务" };
+            Button delBtn = new Button { Style = ResStyle("DangerIconBtnStyle"), Width = 23, Height = 23, Margin = new Thickness(2, 0, 0, 0), ToolTip = L10n.T("Delete task", "删除任务") };
             delBtn.Content = ThemeManager.MakeStrokeIcon("M 17.5 6.5 L 6.5 17.5 M 6.5 6.5 L 17.5 17.5", 11.5, 2.1);
             delBtn.Click += delegate
             {
@@ -2494,7 +2665,9 @@ namespace NbTodo
                     _data.Tasks.RemoveAt(idx);
                     SaveDataSafe();
                     SyncProjectLists();
-                    ShowUndo("delete", task, idx, string.Format("已删除「{0}」", task.Title));
+                    ShowUndo("delete", task, idx, L10n.T(
+                        string.Format("Deleted \"{0}\"", task.Title),
+                        string.Format("已删除「{0}」", task.Title)));
                     RenderTasks();
                 }
             };
@@ -2660,12 +2833,12 @@ namespace NbTodo
                 if (compact)
                 {
                     _btnSwitchMode.Content = ThemeManager.MakeStrokeIcon("M 15 3 L 21 3 L 21 9 M 9 21 L 3 21 L 3 15 M 21 3 L 14 10 M 3 21 L 10 14", 12.5, 2.0);
-                    _btnSwitchMode.ToolTip = "切换到完整模式";
+                    _btnSwitchMode.ToolTip = L10n.T("Switch to Full Mode", "切换到完整模式");
                 }
                 else
                 {
                     _btnSwitchMode.Content = ThemeManager.MakeStrokeIcon("M 4 14 L 10 14 L 10 20 M 20 10 L 14 10 L 14 4 M 14 10 L 21 3 M 3 21 L 10 14", 12.5, 2.0);
-                    _btnSwitchMode.ToolTip = "切换到精简浮窗";
+                    _btnSwitchMode.ToolTip = L10n.T("Switch to Compact Widget", "切换到精简浮窗");
                 }
 
                 _bodyContainer.Visibility = Visibility.Visible;
@@ -2752,7 +2925,9 @@ namespace NbTodo
             _data.Settings.CompactLocked = !_data.Settings.CompactLocked;
             ApplyCompactLockVisuals();
             SaveDataSafe();
-            ShowNotice(_data.Settings.CompactLocked ? "已锁定浮窗（防误触）" : "已解锁浮窗");
+            ShowNotice(_data.Settings.CompactLocked
+                ? L10n.T("Widget locked (anti-misclick)", "已锁定浮窗（防误触）")
+                : L10n.T("Widget unlocked", "已解锁浮窗"));
         }
 
         private void ApplyCompactLockVisuals()
@@ -2768,7 +2943,7 @@ namespace NbTodo
                         12.5, 2.1);
                     _btnLock.SetResourceReference(Button.BackgroundProperty, "AccentSoft");
                     _btnLock.SetResourceReference(Button.ForegroundProperty, "AccentBrush");
-                    _btnLock.ToolTip = "已锁定防误触（点击解锁）";
+                    _btnLock.ToolTip = L10n.T("Locked (click to unlock)", "已锁定防误触（点击解锁）");
                 }
                 else
                 {
@@ -2777,7 +2952,7 @@ namespace NbTodo
                         12.5, 2.0);
                     _btnLock.Background = Brushes.Transparent;
                     _btnLock.SetResourceReference(Button.ForegroundProperty, "TextSecondary");
-                    _btnLock.ToolTip = "锁定浮窗（防止误触拖动、缩放与勾选）";
+                    _btnLock.ToolTip = L10n.T("Lock widget (prevent accidental drag, resize & clicks)", "锁定浮窗（防止误触拖动、缩放与勾选）");
                 }
             }
 
@@ -2803,7 +2978,7 @@ namespace NbTodo
             ApplyThemeToDynamicParts();
             if (_trayTopmostMenu != null) _trayTopmostMenu.Checked = Topmost;
             SaveDataSafe();
-            ShowNotice(Topmost ? "已开启悬浮置顶" : "已取消置顶");
+            ShowNotice(Topmost ? L10n.T("Always on top enabled", "已开启悬浮置顶") : L10n.T("Always on top disabled", "已取消置顶"));
         }
 
         private void ToggleTheme()
@@ -2812,17 +2987,19 @@ namespace NbTodo
             if (IsFollowSystemTheme())
             {
                 _data.Settings.Theme = "Light";
-                ShowNotice("外观：浅色");
+                ShowNotice(L10n.T("Theme: Light", "外观：浅色"));
             }
             else if (string.Equals(_data.Settings.Theme, "Light", StringComparison.OrdinalIgnoreCase))
             {
                 _data.Settings.Theme = "Dark";
-                ShowNotice("外观：深色");
+                ShowNotice(L10n.T("Theme: Dark", "外观：深色"));
             }
             else
             {
                 _data.Settings.Theme = "System";
-                ShowNotice("外观：跟随系统（当前" + (IsDark() ? "深色" : "浅色") + "）");
+                ShowNotice(L10n.T(
+                    "Theme: Auto (" + (IsDark() ? "Dark" : "Light") + ")",
+                    "外观：跟随系统（当前" + (IsDark() ? "深色" : "浅色") + "）"));
             }
             ApplyCurrentColorTheme();
             SaveDataSafe();
@@ -2873,7 +3050,7 @@ namespace NbTodo
             Opacity = opacity;
 
             int pct = (int)Math.Round(opacity * 100);
-            string tip = string.Format("透明度：{0}%", pct);
+            string tip = L10n.T(string.Format("Opacity: {0}%", pct), string.Format("透明度：{0}%", pct));
             _isInternalUpdating = true;
             try
             {
@@ -2898,21 +3075,21 @@ namespace NbTodo
                 _btnTheme.Content = ThemeManager.MakeStrokeIcon(
                     "M 3 5 A 2 2 0 0 1 5 3 L 19 3 A 2 2 0 0 1 21 5 L 21 15 A 2 2 0 0 1 19 17 L 5 17 A 2 2 0 0 1 3 15 Z M 8 21 L 16 21 M 12 17 L 12 21",
                     13.5, 1.9);
-                _btnTheme.ToolTip = "当前外观：跟随系统（点击切换浅色）";
+                _btnTheme.ToolTip = L10n.T("Theme: Auto (click for Light)", "当前外观：跟随系统（点击切换浅色）");
             }
             else if (dark)
             {
                 _btnTheme.Content = ThemeManager.MakeStrokeIcon(
                     "M 12 7 A 5 5 0 1 0 12 17 A 5 5 0 1 0 12 7 Z M 12 1 L 12 3 M 12 21 L 12 23 M 4.22 4.22 L 5.64 5.64 M 18.36 18.36 L 19.78 19.78 M 1 12 L 3 12 M 21 12 L 23 12 M 4.22 19.78 L 5.64 18.36 M 18.36 5.64 L 19.78 4.22",
                     13.5, 2.0);
-                _btnTheme.ToolTip = "当前外观：深色（点击切换跟随系统）";
+                _btnTheme.ToolTip = L10n.T("Theme: Dark (click for Auto)", "当前外观：深色（点击切换跟随系统）");
             }
             else
             {
                 _btnTheme.Content = ThemeManager.MakeStrokeIcon(
                     "M 21 12.79 A 9 9 0 1 1 11.21 3 A 7 7 0 0 0 21 12.79 Z",
                     13.5, 2.0);
-                _btnTheme.ToolTip = "当前外观：浅色（点击切换深色）";
+                _btnTheme.ToolTip = L10n.T("Theme: Light (click for Dark)", "当前外观：浅色（点击切换深色）");
             }
 
             if (Topmost)
@@ -2945,7 +3122,7 @@ namespace NbTodo
                 stSp.Children.Add(dot);
                 _colStatusBtn.SetResourceReference(Button.BackgroundProperty, "SuccessSoft");
                 _colStatusBtn.SetResourceReference(Button.ForegroundProperty, "SuccessBrush");
-                _colStatusBtn.ToolTip = "完成状态筛选：仅已完成（点击切换）";
+                _colStatusBtn.ToolTip = L10n.T("Status filter: Completed (click to change)", "完成状态筛选：仅已完成（点击切换）");
             }
             else if (_statusFilter == "active")
             {
@@ -2954,7 +3131,7 @@ namespace NbTodo
                 stSp.Children.Add(ring);
                 _colStatusBtn.SetResourceReference(Button.BackgroundProperty, "AccentSoft");
                 _colStatusBtn.SetResourceReference(Button.ForegroundProperty, "AccentBrush");
-                _colStatusBtn.ToolTip = "完成状态筛选：仅未完成（点击切换）";
+                _colStatusBtn.ToolTip = L10n.T("Status filter: Unfinished (click to change)", "完成状态筛选：仅未完成（点击切换）");
             }
             else
             {
@@ -2963,7 +3140,7 @@ namespace NbTodo
                 stSp.Children.Add(ring);
                 _colStatusBtn.Background = Brushes.Transparent;
                 _colStatusBtn.SetResourceReference(Button.ForegroundProperty, "TextMuted");
-                _colStatusBtn.ToolTip = "完成状态筛选：全部（点击筛选）";
+                _colStatusBtn.ToolTip = L10n.T("Status filter: All (click to filter)", "完成状态筛选：全部（点击筛选）");
             }
             stSp.Children.Add(ThemeManager.MakeStrokeIcon("M 6 9 L 12 15 L 18 9", 9, 2.3));
             _colStatusBtn.Content = stSp;
@@ -2978,15 +3155,15 @@ namespace NbTodo
                 pjSp.Children.Add(ThemeManager.MakeStrokeIcon("M 6 9 L 12 15 L 18 9", 9.5, 2.3));
                 _colProjectBtn.SetResourceReference(Button.BackgroundProperty, "AccentSoft");
                 _colProjectBtn.SetResourceReference(Button.ForegroundProperty, "AccentBrush");
-                _colProjectBtn.ToolTip = "项目筛选：" + _projectFilter + "（点击切换）";
+                _colProjectBtn.ToolTip = L10n.T("Project filter: " + _projectFilter + " (click to change)", "项目筛选：" + _projectFilter + "（点击切换）");
             }
             else
             {
-                pjSp.Children.Add(new TextBlock { Text = "项目 / 任务", FontSize = 11.5, FontWeight = FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
+                pjSp.Children.Add(new TextBlock { Text = L10n.T("Project / Task", "项目 / 任务"), FontSize = 11.5, FontWeight = FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
                 pjSp.Children.Add(ThemeManager.MakeStrokeIcon("M 6 9 L 12 15 L 18 9", 9.5, 2.2));
                 _colProjectBtn.Background = Brushes.Transparent;
                 _colProjectBtn.SetResourceReference(Button.ForegroundProperty, "TextMuted");
-                _colProjectBtn.ToolTip = "点击按项目名称筛选（双击任务可编辑）";
+                _colProjectBtn.ToolTip = L10n.T("Click to filter by project (double-click task to edit)", "点击按项目名称筛选（双击任务可编辑）");
             }
             _colProjectBtn.Content = pjSp;
 
@@ -2994,8 +3171,8 @@ namespace NbTodo
             bool sortByCreated = !string.Equals(_data.Settings.SortField, "CompletedDate", StringComparison.OrdinalIgnoreCase);
             bool asc = _data.Settings.SortAscending;
 
-            BuildSortColHeader(_colCreatedSortBtn, "添加日期", sortByCreated, asc, "点击按添加日期切换排序（早期在上 / 最新在上）");
-            BuildSortColHeader(_colCompletedSortBtn, "完成日期", !sortByCreated, asc, "点击按完成日期切换排序");
+            BuildSortColHeader(_colCreatedSortBtn, L10n.T("Created", "添加日期"), sortByCreated, asc, L10n.T("Sort by created date (earliest / latest first)", "点击按添加日期切换排序（早期在上 / 最新在上）"));
+            BuildSortColHeader(_colCompletedSortBtn, L10n.T("Completed", "完成日期"), !sortByCreated, asc, L10n.T("Sort by completed date", "点击按完成日期切换排序"));
         }
 
         private void BuildSortColHeader(Button btn, string label, bool isActive, bool asc, string tooltip)
@@ -3110,8 +3287,8 @@ namespace NbTodo
         private void ExportCsvDialog()
         {
             SaveFileDialog dlg = new SaveFileDialog();
-            dlg.Title = "导出 nbTodo 为 CSV 表格";
-            dlg.Filter = "CSV 表格文件 (*.csv)|*.csv";
+            dlg.Title = L10n.T("Export nbTodo to CSV", "导出 nbTodo 为 CSV 表格");
+            dlg.Filter = L10n.T("CSV Files (*.csv)|*.csv", "CSV 表格文件 (*.csv)|*.csv");
             dlg.FileName = string.Format("nbTodo_{0}.csv", DateTime.Today.ToString("yyyy-MM-dd"));
             dlg.InitialDirectory = System.IO.Path.GetDirectoryName(DataStore.GetDataFilePath());
             if (dlg.ShowDialog(this) == true)
@@ -3120,11 +3297,13 @@ namespace NbTodo
                 {
                     List<TaskItem> sorted = SortByCreatedTime(_data.Tasks);
                     DataStore.ExportCsv(dlg.FileName, sorted);
-                    ShowNotice(string.Format("已导出 {0} 条任务到 {1}", sorted.Count, System.IO.Path.GetFileName(dlg.FileName)));
+                    ShowNotice(L10n.T(
+                        string.Format("Exported {0} tasks to {1}", sorted.Count, System.IO.Path.GetFileName(dlg.FileName)),
+                        string.Format("已导出 {0} 条任务到 {1}", sorted.Count, System.IO.Path.GetFileName(dlg.FileName))));
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show("导出失败：" + ex.Message, "nbTodo", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show(L10n.T("Export failed: ", "导出失败：") + ex.Message, "nbTodo", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             }
         }
@@ -3244,27 +3423,41 @@ namespace NbTodo
                 }
 
                 WinForms.ContextMenuStrip menu = new WinForms.ContextMenuStrip();
-                menu.Items.Add("显示 / 隐藏窗口", null, delegate { ToggleShowHideFromTray(); });
-                menu.Items.Add("切换精简浮窗 / 完整模式", null, delegate
+                _trayShowHideMenu = new WinForms.ToolStripMenuItem(L10n.T("Show / Hide Window", "显示 / 隐藏窗口"));
+                _trayShowHideMenu.Click += delegate { Dispatcher.Invoke(new Action(ToggleShowHideFromTray)); };
+                menu.Items.Add(_trayShowHideMenu);
+
+                _trayModeMenu = new WinForms.ToolStripMenuItem(L10n.T("Switch Compact / Full Mode", "切换精简浮窗 / 完整模式"));
+                _trayModeMenu.Click += delegate
                 {
                     Dispatcher.Invoke(new Action(delegate { RestoreFromTray(); ToggleMode(); }));
-                });
+                };
+                menu.Items.Add(_trayModeMenu);
 
-                _trayTopmostMenu = new WinForms.ToolStripMenuItem("始终置顶");
+                _trayTopmostMenu = new WinForms.ToolStripMenuItem(L10n.T("Always on Top", "始终置顶"));
                 _trayTopmostMenu.Checked = _data.Settings.Topmost;
                 _trayTopmostMenu.Click += delegate { Dispatcher.Invoke(new Action(ToggleTopmost)); };
                 menu.Items.Add(_trayTopmostMenu);
 
-                menu.Items.Add("切换浅色 / 深色 / 跟随系统", null, delegate { Dispatcher.Invoke(new Action(ToggleTheme)); });
-                menu.Items.Add("设置...", null, delegate
+                _trayThemeMenu = new WinForms.ToolStripMenuItem(L10n.T("Cycle Theme (Light / Dark / Auto)", "切换浅色 / 深色 / 跟随系统"));
+                _trayThemeMenu.Click += delegate { Dispatcher.Invoke(new Action(ToggleTheme)); };
+                menu.Items.Add(_trayThemeMenu);
+
+                _traySettingsMenu = new WinForms.ToolStripMenuItem(L10n.T("Settings...", "设置..."));
+                _traySettingsMenu.Click += delegate
                 {
                     Dispatcher.Invoke(new Action(delegate { RestoreFromTray(); OpenSettingsOverlay(); }));
-                });
+                };
+                menu.Items.Add(_traySettingsMenu);
+
                 menu.Items.Add(new WinForms.ToolStripSeparator());
-                menu.Items.Add("退出程序", null, delegate
+
+                _trayQuitMenu = new WinForms.ToolStripMenuItem(L10n.T("Quit nbTodo", "退出程序"));
+                _trayQuitMenu.Click += delegate
                 {
                     Dispatcher.Invoke(new Action(delegate { _isForceClosing = true; Close(); }));
-                });
+                };
+                menu.Items.Add(_trayQuitMenu);
 
                 _trayIcon.ContextMenuStrip = menu;
                 _trayIcon.MouseClick += delegate(object s, WinForms.MouseEventArgs e)

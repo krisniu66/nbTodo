@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using Microsoft.Win32;
 
 namespace NbTodo
 {
@@ -132,6 +133,26 @@ namespace NbTodo
             { "#00C7BE", "#63E6E2", "#E4FAF9", "#008B85", "#133536", "#7CECE8" }
         };
 
+        public static bool IsSystemDarkTheme()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+                {
+                    if (key != null)
+                    {
+                        object val = key.GetValue("AppsUseLightTheme");
+                        if (val is int)
+                        {
+                            return ((int)val) == 0;
+                        }
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
+
         public static SolidColorBrush BrushFromHex(string hex)
         {
             Color c = (Color)ColorConverter.ConvertFromString(hex);
@@ -172,10 +193,11 @@ namespace NbTodo
             {
                 resources["BgWindow"]        = BrushFromHex(bg.DWin);
                 resources["BgHeader"]        = BrushFromHex(bg.DHdr);
-                resources["BgSurface"]       = BrushFromHex(bg.DSurf);
-                resources["BgSurface2"]      = BrushFromHex(bg.DSurf2);
-                resources["BgSegTrack"]      = BrushFromHex(bg.DWin);
-                resources["BgSegActive"]     = BrushFromHex(bg.DSurf2);
+                resources["BgSurface"]        = BrushFromHex(bg.DSurf);
+                resources["BgSurface2"]       = BrushFromHex(bg.DSurf2);
+                resources["BgSegTrack"]       = BrushFromHex(bg.DSurf);
+                resources["BgSegTrackOnCard"] = BrushFromHex(bg.DWin);
+                resources["BgSegActive"]      = BrushFromHex(bg.DSurf2);
                 resources["BgRowHover"]      = BrushFromHex(bg.DRowHov);
                 resources["BgHover"]         = BrushFromHex(bg.DSurf2);
                 resources["BorderWindow"]    = BrushFromHex(bg.DRem);
@@ -206,10 +228,11 @@ namespace NbTodo
             {
                 resources["BgWindow"]        = BrushFromHex(bg.LWin);
                 resources["BgHeader"]        = BrushFromHex(bg.LHdr);
-                resources["BgSurface"]       = BrushFromHex(bg.LSurf);
-                resources["BgSurface2"]      = BrushFromHex(bg.LSurf2);
-                resources["BgSegTrack"]      = BrushFromHex(bg.LSeg);
-                resources["BgSegActive"]     = BrushFromHex("#FFFFFF");
+                resources["BgSurface"]        = BrushFromHex(bg.LSurf);
+                resources["BgSurface2"]       = BrushFromHex(bg.LSurf2);
+                resources["BgSegTrack"]       = BrushFromHex(bg.LSeg);
+                resources["BgSegTrackOnCard"] = BrushFromHex(bg.LSeg);
+                resources["BgSegActive"]      = BrushFromHex("#FFFFFF");
                 resources["BgRowHover"]      = BrushFromHex(bg.LRowHov);
                 resources["BgHover"]         = BrushFromHex(bg.LSurf2);
                 resources["BorderWindow"]    = BrushFromHex(bg.LRem);
@@ -339,6 +362,123 @@ namespace NbTodo
         </Setter>
     </Style>
 
+    <!-- Left-Aligned Stretch Group Header Button (iOS Inset Section Header) -->
+    <Style x:Key=""GroupHdrBtnStyle"" TargetType=""Button"">
+        <Setter Property=""Background"" Value=""Transparent"" />
+        <Setter Property=""Foreground"" Value=""{DynamicResource TextSecondary}"" />
+        <Setter Property=""BorderThickness"" Value=""0"" />
+        <Setter Property=""HorizontalContentAlignment"" Value=""Stretch"" />
+        <Setter Property=""Cursor"" Value=""Hand"" />
+        <Setter Property=""FocusVisualStyle"" Value=""{x:Null}"" />
+        <Setter Property=""Template"">
+            <Setter.Value>
+                <ControlTemplate TargetType=""Button"">
+                    <Border x:Name=""bd"" Background=""{TemplateBinding Background}""
+                            CornerRadius=""8"" Padding=""{TemplateBinding Padding}"">
+                        <ContentPresenter HorizontalAlignment=""Stretch"" VerticalAlignment=""Center"" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property=""IsMouseOver"" Value=""True"">
+                            <Setter TargetName=""bd"" Property=""Background"" Value=""{DynamicResource BgHover}"" />
+                        </Trigger>
+                        <Trigger Property=""IsPressed"" Value=""True"">
+                            <Setter TargetName=""bd"" Property=""Opacity"" Value=""0.75"" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Excel-Style Interactive Column Header Button -->
+    <Style x:Key=""ColHdrBtnStyle"" TargetType=""Button"">
+        <Setter Property=""Background"" Value=""Transparent"" />
+        <Setter Property=""Foreground"" Value=""{DynamicResource TextMuted}"" />
+        <Setter Property=""BorderThickness"" Value=""0"" />
+        <Setter Property=""Padding"" Value=""6,3"" />
+        <Setter Property=""FontSize"" Value=""11.5"" />
+        <Setter Property=""FontWeight"" Value=""Medium"" />
+        <Setter Property=""Cursor"" Value=""Hand"" />
+        <Setter Property=""FocusVisualStyle"" Value=""{x:Null}"" />
+        <Setter Property=""Template"">
+            <Setter.Value>
+                <ControlTemplate TargetType=""Button"">
+                    <Border x:Name=""bd"" Background=""{TemplateBinding Background}""
+                            CornerRadius=""6"" Padding=""{TemplateBinding Padding}"">
+                        <ContentPresenter HorizontalAlignment=""{TemplateBinding HorizontalContentAlignment}"" VerticalAlignment=""Center"" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property=""IsMouseOver"" Value=""True"">
+                            <Setter TargetName=""bd"" Property=""Background"" Value=""{DynamicResource BgHover}"" />
+                            <Setter Property=""Foreground"" Value=""{DynamicResource TextPrimary}"" />
+                        </Trigger>
+                        <Trigger Property=""IsPressed"" Value=""True"">
+                            <Setter TargetName=""bd"" Property=""Opacity"" Value=""0.75"" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Popup Filter Menu Item Button -->
+    <Style x:Key=""MenuRowBtnStyle"" TargetType=""Button"">
+        <Setter Property=""Background"" Value=""Transparent"" />
+        <Setter Property=""Foreground"" Value=""{DynamicResource TextPrimary}"" />
+        <Setter Property=""BorderThickness"" Value=""0"" />
+        <Setter Property=""Padding"" Value=""9,6"" />
+        <Setter Property=""FontSize"" Value=""12"" />
+        <Setter Property=""HorizontalContentAlignment"" Value=""Stretch"" />
+        <Setter Property=""Cursor"" Value=""Hand"" />
+        <Setter Property=""FocusVisualStyle"" Value=""{x:Null}"" />
+        <Setter Property=""Template"">
+            <Setter.Value>
+                <ControlTemplate TargetType=""Button"">
+                    <Border x:Name=""bd"" Background=""{TemplateBinding Background}""
+                            CornerRadius=""7"" Padding=""{TemplateBinding Padding}"">
+                        <ContentPresenter HorizontalAlignment=""Stretch"" VerticalAlignment=""Center"" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property=""IsMouseOver"" Value=""True"">
+                            <Setter TargetName=""bd"" Property=""Background"" Value=""{DynamicResource BgHover}"" />
+                        </Trigger>
+                        <Trigger Property=""IsPressed"" Value=""True"">
+                            <Setter TargetName=""bd"" Property=""Opacity"" Value=""0.75"" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Toolbar Square-Rounded Icon Button (Unified 8px Radius) -->
+    <Style x:Key=""ToolbarIconBtnStyle"" TargetType=""Button"">
+        <Setter Property=""Background"" Value=""{DynamicResource BgSurface2}"" />
+        <Setter Property=""Foreground"" Value=""{DynamicResource TextSecondary}"" />
+        <Setter Property=""BorderThickness"" Value=""0"" />
+        <Setter Property=""Cursor"" Value=""Hand"" />
+        <Setter Property=""FocusVisualStyle"" Value=""{x:Null}"" />
+        <Setter Property=""Template"">
+            <Setter.Value>
+                <ControlTemplate TargetType=""Button"">
+                    <Border x:Name=""bd"" Background=""{TemplateBinding Background}""
+                            CornerRadius=""8"" Padding=""{TemplateBinding Padding}"">
+                        <ContentPresenter HorizontalAlignment=""Center"" VerticalAlignment=""Center"" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property=""IsMouseOver"" Value=""True"">
+                            <Setter Property=""Foreground"" Value=""{DynamicResource TextPrimary}"" />
+                            <Setter TargetName=""bd"" Property=""Opacity"" Value=""0.88"" />
+                        </Trigger>
+                        <Trigger Property=""IsPressed"" Value=""True"">
+                            <Setter TargetName=""bd"" Property=""Opacity"" Value=""0.70"" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- iOS Segmented Tab Button -->
     <Style x:Key=""SegTabBtnStyle"" TargetType=""Button"">
         <Setter Property=""Background"" Value=""Transparent"" />
@@ -352,7 +492,7 @@ namespace NbTodo
             <Setter.Value>
                 <ControlTemplate TargetType=""Button"">
                     <Border x:Name=""bd"" Background=""{TemplateBinding Background}""
-                            CornerRadius=""7"" Padding=""{TemplateBinding Padding}"">
+                            CornerRadius=""6"" Padding=""{TemplateBinding Padding}"">
                         <ContentPresenter HorizontalAlignment=""Center"" VerticalAlignment=""Center"" />
                     </Border>
                     <ControlTemplate.Triggers>
@@ -538,7 +678,7 @@ namespace NbTodo
                 <ControlTemplate TargetType=""ComboBox"">
                     <Grid>
                         <Border x:Name=""OuterBd"" Background=""{TemplateBinding Background}""
-                                CornerRadius=""9"">
+                                CornerRadius=""8"">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width=""*"" />

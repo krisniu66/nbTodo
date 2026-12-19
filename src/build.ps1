@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $srcDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$outExe = Join-Path (Split-Path -Parent $srcDir) 'nbtodo.exe'
+$outExe = Join-Path (Split-Path -Parent $srcDir) 'nbTodo.exe'
 $icoPath = Join-Path $srcDir 'app.ico'
 $manifestPath = Join-Path $srcDir 'app.manifest'
 

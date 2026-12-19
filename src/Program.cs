@@ -5,9 +5,9 @@ using System.Text;
 using System.Threading;
 using System.Windows;
 
-[assembly: AssemblyTitle("nbtodo")]
-[assembly: AssemblyProduct("nbtodo")]
-[assembly: AssemblyDescription("nbtodo 桌面待办悬浮窗")]
+[assembly: AssemblyTitle("nbTodo")]
+[assembly: AssemblyProduct("nbTodo")]
+[assembly: AssemblyDescription("nbTodo 桌面待办悬浮窗")]
 [assembly: AssemblyVersion("1.0.0.0")]
 [assembly: AssemblyFileVersion("1.0.0.0")]
 
@@ -82,7 +82,7 @@ namespace NbTodo
                 catch (Exception ex)
                 {
                     LogError(ex);
-                    MessageBox.Show("启动失败：" + ex.Message, "nbtodo", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show("启动失败：" + ex.Message, "nbTodo", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
                 finally
                 {

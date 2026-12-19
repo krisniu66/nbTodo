@@ -3,10 +3,12 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
@@ -53,11 +55,17 @@ namespace NbTodo
         private Border _headerBorder;
         private RowDefinition _headerRowDef;
         private TextBlock _titleText;
+        private StackPanel _headerFullTools;
+        private TextBox _searchBox;
+        private TextBlock _searchPlaceholder;
+        private Button _btnClearSearch;
         private Button _btnSwitchMode;
+        private Button _btnLock;
         private Button _btnPin;
         private Button _btnTheme;
         private Button _btnSettings;
         private Button _btnCollapse;
+        private Button _btnTray;
         private Button _btnClose;
         private UIElement _bodyContainer;
         private List<Thumb> _resizeThumbs = new List<Thumb>();
@@ -67,25 +75,22 @@ namespace NbTodo
         private StackPanel _compactListPanel;
         private Border _compactUndoBar;
         private TextBlock _compactUndoMsg;
-        private Slider _compactOpacitySlider;
 
-        // Full view controls
+        // Full view controls (Excel-style column headers + grouped list)
         private Grid _fullView;
-        private Button _tabAll;
-        private Button _tabActive;
-        private Button _tabDone;
-        private ComboBox _filterProjectCombo;
-        private Button _btnGroup;
-        private Button _btnSort;
-        private TextBox _searchBox;
-        private TextBlock _searchPlaceholder;
-        private Button _btnClearSearch;
-        private ColumnDefinition _colHeaderProjDef;
-        private TextBlock _colHeaderProjText;
+        private Button _colStatusBtn;
+        private Button _colProjectBtn;
+        private Button _colCreatedSortBtn;
+        private Button _colCompletedSortBtn;
+        private Popup _statusFilterPopup;
+        private StackPanel _statusFilterList;
+        private Popup _projectFilterPopup;
+        private StackPanel _projectFilterList;
         private StackPanel _fullListPanel;
         private Border _fullUndoBar;
         private TextBlock _fullUndoMsg;
         private TextBlock _fullStatsText;
+        private Button _btnResetFilter;
         private Slider _fullOpacitySlider;
 
         // Date Picker Popup controls
@@ -110,6 +115,7 @@ namespace NbTodo
         private Border _settingsOverlay;
         private Button _setThemeLightBtn;
         private Button _setThemeDarkBtn;
+        private Button _setThemeSystemBtn;
         private WrapPanel _accentSwatchesPanel;
         private UniformGrid _bgPresetsGrid;
         private Button _setCloseTaskbarBtn;
@@ -125,16 +131,22 @@ namespace NbTodo
         private WinForms.NotifyIcon _trayIcon;
         private WinForms.ToolStripMenuItem _trayTopmostMenu;
 
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+        private const uint SWP_NOZORDER = 0x0004;
+        private const uint SWP_NOACTIVATE = 0x0010;
+
         private const double ShadowMargin = 14.0;
         private const double CompactHeaderHeight = 36.0;
-        private const double FullHeaderHeight = 40.0;
+        private const double FullHeaderHeight = 44.0;
         private const double WindowRadius = 16.0;
 
         public MainWindow()
         {
             _data = DataStore.Load();
 
-            Title = "nbtodo";
+            Title = "nbTodo";
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
             Background = Brushes.Transparent;
@@ -175,12 +187,42 @@ namespace NbTodo
             PreviewKeyDown += MainWindow_PreviewKeyDown;
             Closing += MainWindow_Closing;
             Closed += MainWindow_Closed;
+            StateChanged += delegate
+            {
+                if (WindowState == WindowState.Normal && IsVisible)
+                {
+                    ShowInTaskbar = !IsCompactMode();
+                }
+            };
             LocationChanged += delegate { CaptureCurrentBounds(); };
+            SystemEvents.UserPreferenceChanged += OnSystemUserPreferenceChanged;
+        }
+
+        private bool IsFollowSystemTheme()
+        {
+            return string.Equals(_data.Settings.Theme, "System", StringComparison.OrdinalIgnoreCase);
         }
 
         private bool IsDark()
         {
+            if (IsFollowSystemTheme())
+                return ThemeManager.IsSystemDarkTheme();
             return string.Equals(_data.Settings.Theme, "Dark", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void OnSystemUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+        {
+            if (e.Category == UserPreferenceCategory.General && IsFollowSystemTheme())
+            {
+                try
+                {
+                    Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        ApplyCurrentColorTheme();
+                    }));
+                }
+                catch { }
+            }
         }
 
         private bool IsCompactMode()
@@ -263,9 +305,15 @@ namespace NbTodo
             _noticeBorder.Child = _noticeText;
             innerHost.Children.Add(_noticeBorder);
 
-            // 5. iOS Circular Calendar Popup
+            // 5. iOS Circular Calendar Popup & Excel Column Filter Popups
             _datePopup = BuildDatePopup();
             innerHost.Children.Add(_datePopup);
+
+            _statusFilterPopup = BuildColumnFilterPopup(out _statusFilterList, 132);
+            innerHost.Children.Add(_statusFilterPopup);
+
+            _projectFilterPopup = BuildColumnFilterPopup(out _projectFilterList, 178);
+            innerHost.Children.Add(_projectFilterPopup);
 
             _outerBorder.Child = innerHost;
             rootGrid.Children.Add(_outerBorder);
@@ -290,16 +338,110 @@ namespace NbTodo
             DockPanel dock = new DockPanel();
             dock.LastChildFill = true;
 
-            // Right Pure Icon Controls (Zero Text)
+            // Right Pure Icon Controls (Zero Text) + Full-mode Search & Add (+)
             StackPanel rightPanel = new StackPanel();
             rightPanel.Orientation = Orientation.Horizontal;
             rightPanel.VerticalAlignment = VerticalAlignment.Center;
             DockPanel.SetDock(rightPanel, Dock.Right);
 
+            // Full-mode Header Tools: Slim Search + Circular Blue Add (+) + Hairline Divider
+            _headerFullTools = new StackPanel();
+            _headerFullTools.Orientation = Orientation.Horizontal;
+            _headerFullTools.VerticalAlignment = VerticalAlignment.Center;
+
+            Border searchBorder = new Border();
+            searchBorder.Width = 142;
+            searchBorder.Height = 26;
+            searchBorder.CornerRadius = new CornerRadius(8);
+            searchBorder.Padding = new Thickness(8, 0, 5, 0);
+            searchBorder.SetResourceReference(Border.BackgroundProperty, "BgSurface2");
+
+            Grid searchGrid = new Grid();
+            searchGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            searchGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            searchGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            ContentControl searchIcon = new ContentControl();
+            searchIcon.SetResourceReference(Control.ForegroundProperty, "TextMuted");
+            searchIcon.VerticalAlignment = VerticalAlignment.Center;
+            searchIcon.Margin = new Thickness(0, 0, 5, 0);
+            searchIcon.Content = ThemeManager.MakeStrokeIcon("M 11 4 A 7 7 0 1 0 11 18 A 7 7 0 1 0 11 4 Z M 21 21 L 16.65 16.65", 12, 2.0);
+            Grid.SetColumn(searchIcon, 0);
+            searchGrid.Children.Add(searchIcon);
+
+            Grid sbHost = new Grid();
+            _searchBox = new TextBox();
+            _searchBox.Background = Brushes.Transparent;
+            _searchBox.BorderThickness = new Thickness(0);
+            _searchBox.FontSize = 11.5;
+            _searchBox.VerticalContentAlignment = VerticalAlignment.Center;
+            _searchBox.SetResourceReference(TextBox.ForegroundProperty, "TextPrimary");
+            _searchBox.SetResourceReference(TextBox.CaretBrushProperty, "AccentBrush");
+            _searchBox.TextChanged += delegate
+            {
+                _searchQuery = _searchBox.Text;
+                bool empty = string.IsNullOrEmpty(_searchQuery);
+                _searchPlaceholder.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+                _btnClearSearch.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+                RenderTasks();
+            };
+            sbHost.Children.Add(_searchBox);
+
+            _searchPlaceholder = new TextBlock();
+            _searchPlaceholder.Text = "搜索";
+            _searchPlaceholder.FontSize = 11.5;
+            _searchPlaceholder.VerticalAlignment = VerticalAlignment.Center;
+            _searchPlaceholder.IsHitTestVisible = false;
+            _searchPlaceholder.SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
+            sbHost.Children.Add(_searchPlaceholder);
+
+            Grid.SetColumn(sbHost, 1);
+            searchGrid.Children.Add(sbHost);
+
+            _btnClearSearch = new Button();
+            _btnClearSearch.Style = ResStyle("IconBtnStyle");
+            _btnClearSearch.Width = 17;
+            _btnClearSearch.Height = 17;
+            _btnClearSearch.Content = "×";
+            _btnClearSearch.FontSize = 11.5;
+            _btnClearSearch.Visibility = Visibility.Collapsed;
+            _btnClearSearch.Click += delegate { _searchBox.Text = ""; };
+            Grid.SetColumn(_btnClearSearch, 2);
+            searchGrid.Children.Add(_btnClearSearch);
+
+            searchBorder.Child = searchGrid;
+            _headerFullTools.Children.Add(searchBorder);
+
+            Button addIconBtn = new Button();
+            addIconBtn.Style = ResStyle("PrimaryBtnStyle");
+            addIconBtn.Width = 26;
+            addIconBtn.Height = 26;
+            addIconBtn.Padding = new Thickness(0);
+            addIconBtn.Margin = new Thickness(7, 0, 0, 0);
+            addIconBtn.ToolTip = "添加新待办 (Ctrl+N)";
+            addIconBtn.Content = ThemeManager.MakeStrokeIcon("M 12 5 L 12 19 M 5 12 L 19 12", 13.5, 2.5);
+            addIconBtn.Click += delegate { OpenAddOverlay(); };
+            _headerFullTools.Children.Add(addIconBtn);
+
+            Border vDiv = new Border();
+            vDiv.Width = 1;
+            vDiv.Height = 14;
+            vDiv.Margin = new Thickness(9, 0, 7, 0);
+            vDiv.VerticalAlignment = VerticalAlignment.Center;
+            vDiv.SetResourceReference(Border.BackgroundProperty, "SeparatorColor");
+            _headerFullTools.Children.Add(vDiv);
+
+            rightPanel.Children.Add(_headerFullTools);
+
             // Pure Icon Mode Switch
             _btnSwitchMode = MakeHeaderIconBtn("切换精简浮窗 / 完整模式", "IconBtnStyle");
             _btnSwitchMode.Click += delegate { ToggleMode(); };
             rightPanel.Children.Add(_btnSwitchMode);
+
+            // Compact-only Lock Button (Prevents accidental drag, resize, click)
+            _btnLock = MakeHeaderIconBtn("锁定浮窗（防误触）", "IconBtnStyle");
+            _btnLock.Click += delegate { ToggleCompactLock(); };
+            rightPanel.Children.Add(_btnLock);
 
             // Pin Button (iOS Notes Orange when active)
             _btnPin = MakeHeaderIconBtn("始终置顶（悬浮窗）", "IconBtnStyle");
@@ -325,11 +467,11 @@ namespace NbTodo
             _btnCollapse.Click += delegate { ToggleCollapse(); };
             rightPanel.Children.Add(_btnCollapse);
 
-            // Hide to Tray
-            Button btnTray = MakeHeaderIconBtn("隐藏到右下角系统托盘", "IconBtnStyle");
-            btnTray.Content = ThemeManager.MakeStrokeIcon("M 5 12 L 19 12", 12.5, 2.1);
-            btnTray.Click += delegate { HideToTray(); };
-            rightPanel.Children.Add(btnTray);
+            // Hide to Tray (Full mode only)
+            _btnTray = MakeHeaderIconBtn("隐藏到右下角系统托盘", "IconBtnStyle");
+            _btnTray.Content = ThemeManager.MakeStrokeIcon("M 5 12 L 19 12", 12.5, 2.1);
+            _btnTray.Click += delegate { HideToTray(); };
+            rightPanel.Children.Add(_btnTray);
 
             // Close (respects CloseBehavior setting)
             _btnClose = MakeHeaderIconBtn("关闭", "DangerIconBtnStyle");
@@ -354,7 +496,7 @@ namespace NbTodo
             leftPanel.Children.Add(logoBox);
 
             _titleText = new TextBlock();
-            _titleText.Text = "nbtodo";
+            _titleText.Text = "nbTodo";
             _titleText.FontSize = 14;
             _titleText.FontWeight = FontWeights.SemiBold;
             _titleText.VerticalAlignment = VerticalAlignment.Center;
@@ -379,19 +521,19 @@ namespace NbTodo
             return b;
         }
 
-        // ==================== MODE 1: COMPACT FLOATING VIEW (iOS Inset Grouped Reminders) ====================
+        // ==================== MODE 1: COMPACT FLOATING VIEW (Ultra-Minimal Viewer Only) ====================
 
         private Grid BuildCompactView()
         {
             Grid g = new Grid();
             g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(28) });
 
             ScrollViewer sv = new ScrollViewer();
+            sv.Background = Brushes.Transparent; // Ensures mouse-wheel scrolling still works when list is hit-test locked
             sv.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
             sv.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
-            sv.Padding = new Thickness(10, 8, 10, 6);
+            sv.Padding = new Thickness(10, 9, 10, 10);
 
             _compactListPanel = new StackPanel();
             sv.Content = _compactListPanel;
@@ -399,243 +541,94 @@ namespace NbTodo
             g.Children.Add(sv);
 
             _compactUndoBar = BuildUndoBar(out _compactUndoMsg);
-            _compactUndoBar.Margin = new Thickness(10, 0, 10, 6);
+            _compactUndoBar.Margin = new Thickness(10, 0, 10, 10);
             Grid.SetRow(_compactUndoBar, 1);
             g.Children.Add(_compactUndoBar);
-
-            // Ultra-minimal Icon-only Footer (Zero Text)
-            Border footer = new Border();
-            footer.CornerRadius = new CornerRadius(0, 0, WindowRadius - 1, WindowRadius - 1);
-            footer.Padding = new Thickness(12, 0, 12, 4);
-
-            StackPanel opPanel = BuildOpacityControl(out _compactOpacitySlider);
-            opPanel.HorizontalAlignment = HorizontalAlignment.Right;
-            footer.Child = opPanel;
-
-            Grid.SetRow(footer, 2);
-            g.Children.Add(footer);
 
             return g;
         }
 
-        // ==================== MODE 2: FULL MANAGEMENT VIEW (iOS Inset Grouped Style) ====================
+        // ==================== MODE 2: FULL MANAGEMENT VIEW (Excel-Style Column Header Filter & Sort) ====================
 
         private Grid BuildFullView()
         {
             Grid g = new Grid();
-            g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // Filter Bar + Add Icon
-            g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // Subtle Column Labels
-            g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); // Grouped List
+            g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // Interactive Excel Column Header
+            g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); // Project-Grouped Cards
             g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // Undo Bar
             g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(36) }); // Footer with Stats
 
-            // Row 0: iOS Segmented Control + Filters + Search + Circular Add (+) Button
-            Border filterBar = new Border();
-            filterBar.Padding = new Thickness(14, 11, 14, 10);
-
-            Grid filterGrid = new Grid();
-            filterGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            filterGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
-            filterGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            WrapPanel leftFilters = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-
-            // Authentic iOS UISegmentedControl
-            Border segBorder = new Border();
-            segBorder.CornerRadius = new CornerRadius(9);
-            segBorder.Padding = new Thickness(2.5);
-            segBorder.Margin = new Thickness(0, 0, 8, 0);
-            segBorder.SetResourceReference(Border.BackgroundProperty, "BgSegTrack");
-
-            StackPanel segPanel = new StackPanel { Orientation = Orientation.Horizontal };
-            _tabAll = MakeSegTab("全部", "all");
-            _tabActive = MakeSegTab("未完成", "active");
-            _tabDone = MakeSegTab("已完成", "done");
-            segPanel.Children.Add(_tabAll);
-            segPanel.Children.Add(_tabActive);
-            segPanel.Children.Add(_tabDone);
-            segBorder.Child = segPanel;
-            leftFilters.Children.Add(segBorder);
-
-            // Tonal Project Filter
-            _filterProjectCombo = new ComboBox();
-            _filterProjectCombo.Style = ResStyle("FlatComboStyle");
-            _filterProjectCombo.Height = 28;
-            _filterProjectCombo.MinWidth = 100;
-            _filterProjectCombo.MaxWidth = 140;
-            _filterProjectCombo.Margin = new Thickness(0, 0, 8, 0);
-            _filterProjectCombo.ToolTip = "按项目名称筛选";
-            _filterProjectCombo.SelectionChanged += delegate
-            {
-                if (_isInternalUpdating) return;
-                ComboBoxItem item = _filterProjectCombo.SelectedItem as ComboBoxItem;
-                if (item != null && item.Tag is string)
-                {
-                    _projectFilter = (string)item.Tag;
-                    RenderTasks();
-                }
-            };
-            leftFilters.Children.Add(_filterProjectCombo);
-
-            // Group Toggle Pill
-            _btnGroup = new Button();
-            _btnGroup.Style = ResStyle("PillBtnStyle");
-            _btnGroup.Height = 28;
-            _btnGroup.Margin = new Thickness(0, 0, 8, 0);
-            _btnGroup.Content = "按项目分组";
-            _btnGroup.ToolTip = "按项目名称分组展示";
-            _btnGroup.Click += delegate
-            {
-                _data.Settings.GroupByProject = !_data.Settings.GroupByProject;
-                SaveDataSafe();
-                UpdateFilterButtonsVisual();
-                RenderTasks();
-            };
-            leftFilters.Children.Add(_btnGroup);
-
-            // Time Sort Pill
-            _btnSort = new Button();
-            _btnSort.Style = ResStyle("PillBtnStyle");
-            _btnSort.Height = 28;
-            _btnSort.ToolTip = "按添加任务时间切换排序（已完成任务不置底）";
-            _btnSort.Click += delegate
-            {
-                _data.Settings.SortAscending = !_data.Settings.SortAscending;
-                SaveDataSafe();
-                UpdateFilterButtonsVisual();
-                RenderTasks();
-            };
-            leftFilters.Children.Add(_btnSort);
-
-            Grid.SetColumn(leftFilters, 0);
-            filterGrid.Children.Add(leftFilters);
-
-            // Right: Search Bar + Circular iOS Blue Add (+) Icon Button
-            StackPanel rightControls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-
-            Border searchBorder = new Border();
-            searchBorder.Width = 136;
-            searchBorder.Height = 28;
-            searchBorder.CornerRadius = new CornerRadius(9);
-            searchBorder.Padding = new Thickness(9, 0, 6, 0);
-            searchBorder.SetResourceReference(Border.BackgroundProperty, "BgSurface2");
-
-            Grid searchGrid = new Grid();
-            searchGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            searchGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            searchGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            ContentControl searchIcon = new ContentControl();
-            searchIcon.SetResourceReference(Control.ForegroundProperty, "TextMuted");
-            searchIcon.VerticalAlignment = VerticalAlignment.Center;
-            searchIcon.Margin = new Thickness(0, 0, 5, 0);
-            searchIcon.Content = ThemeManager.MakeStrokeIcon("M 11 4 A 7 7 0 1 0 11 18 A 7 7 0 1 0 11 4 Z M 21 21 L 16.65 16.65", 13, 2.0);
-            Grid.SetColumn(searchIcon, 0);
-            searchGrid.Children.Add(searchIcon);
-
-            Grid sbHost = new Grid();
-            _searchBox = new TextBox();
-            _searchBox.Background = Brushes.Transparent;
-            _searchBox.BorderThickness = new Thickness(0);
-            _searchBox.FontSize = 12;
-            _searchBox.VerticalContentAlignment = VerticalAlignment.Center;
-            _searchBox.SetResourceReference(TextBox.ForegroundProperty, "TextPrimary");
-            _searchBox.SetResourceReference(TextBox.CaretBrushProperty, "AccentBrush");
-            _searchBox.TextChanged += delegate
-            {
-                _searchQuery = _searchBox.Text;
-                bool empty = string.IsNullOrEmpty(_searchQuery);
-                _searchPlaceholder.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
-                _btnClearSearch.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
-                RenderTasks();
-            };
-            sbHost.Children.Add(_searchBox);
-
-            _searchPlaceholder = new TextBlock();
-            _searchPlaceholder.Text = "搜索";
-            _searchPlaceholder.FontSize = 12;
-            _searchPlaceholder.VerticalAlignment = VerticalAlignment.Center;
-            _searchPlaceholder.IsHitTestVisible = false;
-            _searchPlaceholder.SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
-            sbHost.Children.Add(_searchPlaceholder);
-
-            Grid.SetColumn(sbHost, 1);
-            searchGrid.Children.Add(sbHost);
-
-            _btnClearSearch = new Button();
-            _btnClearSearch.Style = ResStyle("IconBtnStyle");
-            _btnClearSearch.Width = 18;
-            _btnClearSearch.Height = 18;
-            _btnClearSearch.Content = "×";
-            _btnClearSearch.FontSize = 12;
-            _btnClearSearch.Visibility = Visibility.Collapsed;
-            _btnClearSearch.Click += delegate { _searchBox.Text = ""; };
-            Grid.SetColumn(_btnClearSearch, 2);
-            searchGrid.Children.Add(_btnClearSearch);
-
-            searchBorder.Child = searchGrid;
-            rightControls.Children.Add(searchBorder);
-
-            // Crisp iOS Blue Circular Add (+) Button -> opens Add Modal
-            Button addIconBtn = new Button();
-            addIconBtn.Style = ResStyle("PrimaryBtnStyle");
-            addIconBtn.Width = 28;
-            addIconBtn.Height = 28;
-            addIconBtn.Padding = new Thickness(0);
-            addIconBtn.Margin = new Thickness(8, 0, 0, 0);
-            addIconBtn.ToolTip = "添加新待办 (Ctrl+N)";
-            addIconBtn.Content = ThemeManager.MakeStrokeIcon("M 12 5 L 12 19 M 5 12 L 19 12", 14, 2.5);
-            addIconBtn.Click += delegate { OpenAddOverlay(); };
-            rightControls.Children.Add(addIconBtn);
-
-            Grid.SetColumn(rightControls, 2);
-            filterGrid.Children.Add(rightControls);
-
-            filterBar.Child = filterGrid;
-            Grid.SetRow(filterBar, 0);
-            g.Children.Add(filterBar);
-
-            // Row 1: Subtle iOS Inset Section Column Header
+            // Row 0: Excel-Style Interactive Column Header (Status Filter | Project Filter | Created Sort | Completed Sort | Actions)
             Border colHeader = new Border();
-            colHeader.Padding = new Thickness(26, 2, 26, 6);
+            colHeader.Padding = new Thickness(23, 8, 26, 6);
+            colHeader.BorderThickness = new Thickness(0, 0, 0, 1);
+            colHeader.SetResourceReference(Border.BorderBrushProperty, "SeparatorColor");
 
             Grid chGrid = new Grid();
-            chGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
-            chGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            _colHeaderProjDef = new ColumnDefinition { Width = new GridLength(94) };
-            chGrid.ColumnDefinitions.Add(_colHeaderProjDef);
-            chGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
-            chGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
-            chGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(50) });
+            chGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) }); // Status Filter over Checkboxes
+            chGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // Project Filter over Titles
+            chGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) }); // Created Date Sort
+            chGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) }); // Completed Date Sort
+            chGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(50) }); // Actions
 
-            chGrid.Children.Add(MakeColHeader("任务内容（双击编辑）", 1, HorizontalAlignment.Left));
-            _colHeaderProjText = MakeColHeader("项目", 2, HorizontalAlignment.Center);
-            chGrid.Children.Add(_colHeaderProjText);
-            chGrid.Children.Add(MakeColHeader("添加日期", 3, HorizontalAlignment.Center));
-            chGrid.Children.Add(MakeColHeader("完成日期", 4, HorizontalAlignment.Center));
-            chGrid.Children.Add(MakeColHeader("操作", 5, HorizontalAlignment.Right));
+            // Col 0: Status Filter Header (aligned over circular checkboxes)
+            _colStatusBtn = new Button();
+            _colStatusBtn.Style = ResStyle("ColHdrBtnStyle");
+            _colStatusBtn.Padding = new Thickness(4, 3, 4, 3);
+            _colStatusBtn.HorizontalAlignment = HorizontalAlignment.Left;
+            _colStatusBtn.Click += delegate { OpenStatusFilterPopup(); };
+            Grid.SetColumn(_colStatusBtn, 0);
+            chGrid.Children.Add(_colStatusBtn);
+
+            // Col 1: Project Filter Header (aligned over Project groups & Task titles)
+            _colProjectBtn = new Button();
+            _colProjectBtn.Style = ResStyle("ColHdrBtnStyle");
+            _colProjectBtn.Padding = new Thickness(6, 3, 6, 3);
+            _colProjectBtn.HorizontalAlignment = HorizontalAlignment.Left;
+            _colProjectBtn.Click += delegate { OpenProjectFilterPopup(); };
+            Grid.SetColumn(_colProjectBtn, 1);
+            chGrid.Children.Add(_colProjectBtn);
+
+            // Col 2: Created Date Sort Header
+            _colCreatedSortBtn = new Button();
+            _colCreatedSortBtn.Style = ResStyle("ColHdrBtnStyle");
+            _colCreatedSortBtn.HorizontalAlignment = HorizontalAlignment.Center;
+            _colCreatedSortBtn.Click += delegate { ToggleColumnSort("CreatedDate"); };
+            Grid.SetColumn(_colCreatedSortBtn, 2);
+            chGrid.Children.Add(_colCreatedSortBtn);
+
+            // Col 3: Completed Date Sort Header
+            _colCompletedSortBtn = new Button();
+            _colCompletedSortBtn.Style = ResStyle("ColHdrBtnStyle");
+            _colCompletedSortBtn.HorizontalAlignment = HorizontalAlignment.Center;
+            _colCompletedSortBtn.Click += delegate { ToggleColumnSort("CompletedDate"); };
+            Grid.SetColumn(_colCompletedSortBtn, 3);
+            chGrid.Children.Add(_colCompletedSortBtn);
+
+            // Col 4: Actions static label
+            chGrid.Children.Add(MakeColHeader("操作", 4, HorizontalAlignment.Right));
 
             colHeader.Child = chGrid;
-            Grid.SetRow(colHeader, 1);
+            Grid.SetRow(colHeader, 0);
             g.Children.Add(colHeader);
 
-            // Row 2: Scrollable iOS Inset Grouped List Area
+            // Row 1: Scrollable iOS Inset Grouped List Area
             ScrollViewer fullSv = new ScrollViewer();
             fullSv.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
             fullSv.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
-            fullSv.Padding = new Thickness(14, 0, 14, 10);
+            fullSv.Padding = new Thickness(14, 6, 14, 10);
             _fullListPanel = new StackPanel();
             fullSv.Content = _fullListPanel;
-            Grid.SetRow(fullSv, 2);
+            Grid.SetRow(fullSv, 1);
             g.Children.Add(fullSv);
 
-            // Row 3: Undo Bar
+            // Row 2: Undo Bar
             _fullUndoBar = BuildUndoBar(out _fullUndoMsg);
             _fullUndoBar.Margin = new Thickness(14, 0, 14, 8);
-            Grid.SetRow(_fullUndoBar, 3);
+            Grid.SetRow(_fullUndoBar, 2);
             g.Children.Add(_fullUndoBar);
 
-            // Row 4: Full Mode Footer (Stats on left, Opacity slider + Export icon on right)
+            // Row 3: Full Mode Footer (Stats + Reset Filter on left, Opacity slider + Export icon on right)
             Border fullFooter = new Border();
             fullFooter.CornerRadius = new CornerRadius(0, 0, WindowRadius - 1, WindowRadius - 1);
             fullFooter.BorderThickness = new Thickness(0, 1, 0, 0);
@@ -662,17 +655,229 @@ namespace NbTodo
             DockPanel.SetDock(fRight, Dock.Right);
             fDock.Children.Add(fRight);
 
+            StackPanel fLeft = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             _fullStatsText = new TextBlock();
             _fullStatsText.FontSize = 11.5;
             _fullStatsText.VerticalAlignment = VerticalAlignment.Center;
             _fullStatsText.SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
-            fDock.Children.Add(_fullStatsText);
+            fLeft.Children.Add(_fullStatsText);
+
+            _btnResetFilter = new Button();
+            _btnResetFilter.Style = ResStyle("IconBtnStyle");
+            _btnResetFilter.Padding = new Thickness(7, 2, 7, 2);
+            _btnResetFilter.Margin = new Thickness(8, 0, 0, 0);
+            _btnResetFilter.FontSize = 11.5;
+            _btnResetFilter.FontWeight = FontWeights.Medium;
+            _btnResetFilter.Content = "重置筛选";
+            _btnResetFilter.SetResourceReference(Button.ForegroundProperty, "AccentBrush");
+            _btnResetFilter.Visibility = Visibility.Collapsed;
+            _btnResetFilter.Click += delegate
+            {
+                _statusFilter = "all";
+                _projectFilter = "__ALL__";
+                if (_searchBox != null) _searchBox.Text = "";
+                UpdateFilterButtonsVisual();
+                RenderTasks();
+            };
+            fLeft.Children.Add(_btnResetFilter);
+
+            fDock.Children.Add(fLeft);
 
             fullFooter.Child = fDock;
-            Grid.SetRow(fullFooter, 4);
+            Grid.SetRow(fullFooter, 3);
             g.Children.Add(fullFooter);
 
             return g;
+        }
+
+        private Popup BuildColumnFilterPopup(out StackPanel listHost, double minWidth)
+        {
+            Popup pop = new Popup();
+            pop.StaysOpen = false;
+            pop.AllowsTransparency = true;
+            pop.Placement = PlacementMode.Bottom;
+            pop.VerticalOffset = 4;
+
+            Border card = new Border();
+            card.MinWidth = minWidth;
+            card.MaxHeight = 260;
+            card.CornerRadius = new CornerRadius(11);
+            card.BorderThickness = new Thickness(1);
+            card.Padding = new Thickness(4);
+            card.Margin = new Thickness(6);
+            card.SetResourceReference(Border.BackgroundProperty, "BgSurface");
+            card.SetResourceReference(Border.BorderBrushProperty, "BorderColor");
+            card.Effect = new DropShadowEffect { BlurRadius = 18, ShadowDepth = 5, Opacity = 0.22, Direction = 270 };
+
+            ScrollViewer sv = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            StackPanel sp = new StackPanel();
+            sv.Content = sp;
+            card.Child = sv;
+            pop.Child = card;
+
+            listHost = sp;
+            return pop;
+        }
+
+        private void OpenStatusFilterPopup()
+        {
+            _projectFilterPopup.IsOpen = false;
+            _datePopup.IsOpen = false;
+            _statusFilterList.Children.Clear();
+
+            AddStatusMenuOption("all", "全部状态", null);
+            AddStatusMenuOption("active", "仅未完成", "BorderStrong");
+            AddStatusMenuOption("done", "仅已完成", "SuccessBrush");
+
+            _statusFilterPopup.PlacementTarget = _colStatusBtn;
+            _statusFilterPopup.IsOpen = true;
+        }
+
+        private void AddStatusMenuOption(string key, string label, string iconBrushKey)
+        {
+            bool selected = _statusFilter == key;
+            Button btn = new Button { Style = ResStyle("MenuRowBtnStyle") };
+            DockPanel dp = new DockPanel { LastChildFill = true };
+
+            if (selected)
+            {
+                ContentControl ck = new ContentControl { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+                ck.SetResourceReference(Control.ForegroundProperty, "AccentBrush");
+                ck.Content = ThemeManager.MakeStrokeIcon("M 19.5 6.5 L 9.5 16.5 L 4.5 11.5", 12, 2.5);
+                DockPanel.SetDock(ck, Dock.Right);
+                dp.Children.Add(ck);
+            }
+
+            StackPanel left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            if (key == "active")
+            {
+                Ellipse ring = new Ellipse { Width = 11, Height = 11, StrokeThickness = 1.5, Margin = new Thickness(0, 0, 8, 0) };
+                ring.SetResourceReference(Ellipse.StrokeProperty, iconBrushKey);
+                left.Children.Add(ring);
+            }
+            else if (key == "done")
+            {
+                Border dot = new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 0, 7, 0) };
+                dot.SetResourceReference(Border.BackgroundProperty, iconBrushKey);
+                dot.Child = ThemeManager.MakeStaticCheckIcon(8, Brushes.White, 3.0);
+                left.Children.Add(dot);
+            }
+            else
+            {
+                Ellipse dot = new Ellipse { Width = 7, Height = 7, Margin = new Thickness(2, 0, 10, 0) };
+                dot.SetResourceReference(Ellipse.FillProperty, "TextMuted");
+                left.Children.Add(dot);
+            }
+
+            TextBlock tb = new TextBlock { Text = label, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+            tb.SetResourceReference(TextBlock.ForegroundProperty, selected ? "AccentBrush" : "TextPrimary");
+            if (selected) tb.FontWeight = FontWeights.SemiBold;
+            left.Children.Add(tb);
+
+            dp.Children.Add(left);
+            btn.Content = dp;
+
+            string captured = key;
+            btn.Click += delegate
+            {
+                _statusFilter = captured;
+                _statusFilterPopup.IsOpen = false;
+                UpdateFilterButtonsVisual();
+                RenderTasks();
+            };
+            _statusFilterList.Children.Add(btn);
+        }
+
+        private void OpenProjectFilterPopup()
+        {
+            _statusFilterPopup.IsOpen = false;
+            _datePopup.IsOpen = false;
+            _projectFilterList.Children.Clear();
+
+            bool dark = IsDark();
+            AddProjectMenuOption("__ALL__", "全部项目", _data.Tasks.Count, null);
+
+            List<string> projects = GetAllProjects();
+            if (projects.Count > 0)
+            {
+                Border sep = new Border { Height = 1, Margin = new Thickness(8, 3, 8, 3) };
+                sep.SetResourceReference(Border.BackgroundProperty, "SeparatorColor");
+                _projectFilterList.Children.Add(sep);
+            }
+
+            for (int i = 0; i < projects.Count; i++)
+            {
+                string p = projects[i];
+                int cnt = 0;
+                for (int j = 0; j < _data.Tasks.Count; j++)
+                    if (_data.Tasks[j].Project == p) cnt++;
+                ProjectColorSet c = ThemeManager.GetProjectColors(p, dark);
+                AddProjectMenuOption(p, p, cnt, c.Dot);
+            }
+
+            _projectFilterPopup.PlacementTarget = _colProjectBtn;
+            _projectFilterPopup.IsOpen = true;
+        }
+
+        private void AddProjectMenuOption(string key, string label, int count, Brush dotBrush)
+        {
+            bool selected = _projectFilter == key;
+            Button btn = new Button { Style = ResStyle("MenuRowBtnStyle") };
+            DockPanel dp = new DockPanel { LastChildFill = true };
+
+            StackPanel right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+            TextBlock cntTb = new TextBlock { Text = count.ToString(), FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+            cntTb.SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
+            right.Children.Add(cntTb);
+
+            if (selected)
+            {
+                ContentControl ck = new ContentControl { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+                ck.SetResourceReference(Control.ForegroundProperty, "AccentBrush");
+                ck.Content = ThemeManager.MakeStrokeIcon("M 19.5 6.5 L 9.5 16.5 L 4.5 11.5", 12, 2.5);
+                right.Children.Add(ck);
+            }
+            DockPanel.SetDock(right, Dock.Right);
+            dp.Children.Add(right);
+
+            StackPanel left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            if (dotBrush != null)
+            {
+                left.Children.Add(new Ellipse { Width = 8, Height = 8, Fill = dotBrush, Margin = new Thickness(0, 0, 8, 0) });
+            }
+            TextBlock tb = new TextBlock { Text = label, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 120 };
+            tb.SetResourceReference(TextBlock.ForegroundProperty, selected ? "AccentBrush" : "TextPrimary");
+            if (selected) tb.FontWeight = FontWeights.SemiBold;
+            left.Children.Add(tb);
+
+            dp.Children.Add(left);
+            btn.Content = dp;
+
+            string captured = key;
+            btn.Click += delegate
+            {
+                _projectFilter = captured;
+                _projectFilterPopup.IsOpen = false;
+                UpdateFilterButtonsVisual();
+                RenderTasks();
+            };
+            _projectFilterList.Children.Add(btn);
+        }
+
+        private void ToggleColumnSort(string field)
+        {
+            if (string.Equals(_data.Settings.SortField, field, StringComparison.OrdinalIgnoreCase))
+            {
+                _data.Settings.SortAscending = !_data.Settings.SortAscending;
+            }
+            else
+            {
+                _data.Settings.SortField = field;
+                _data.Settings.SortAscending = true;
+            }
+            SaveDataSafe();
+            UpdateFilterButtonsVisual();
+            RenderTasks();
         }
 
         private Button MakeSegTab(string text, string key)
@@ -1181,17 +1386,20 @@ namespace NbTodo
 
             StackPanel colorRows = new StackPanel();
 
-            // Row 1: Light / Dark Appearance
+            // Row 1: Light / Dark / Follow System Appearance
             DockPanel appRow = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
             Border themeSeg = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(2) };
-            themeSeg.SetResourceReference(Border.BackgroundProperty, "BgSegTrack");
+            themeSeg.SetResourceReference(Border.BackgroundProperty, "BgSegTrackOnCard");
             StackPanel themeSegPanel = new StackPanel { Orientation = Orientation.Horizontal };
-            _setThemeLightBtn = new Button { Content = "浅色", Style = ResStyle("SegTabBtnStyle"), Padding = new Thickness(12, 2.5, 12, 2.5) };
+            _setThemeLightBtn = new Button { Content = "浅色", Style = ResStyle("SegTabBtnStyle"), Padding = new Thickness(10, 2.5, 10, 2.5) };
             _setThemeLightBtn.Click += delegate { SetThemeMode("Light"); };
-            _setThemeDarkBtn = new Button { Content = "深色", Style = ResStyle("SegTabBtnStyle"), Padding = new Thickness(12, 2.5, 12, 2.5) };
+            _setThemeDarkBtn = new Button { Content = "深色", Style = ResStyle("SegTabBtnStyle"), Padding = new Thickness(10, 2.5, 10, 2.5) };
             _setThemeDarkBtn.Click += delegate { SetThemeMode("Dark"); };
+            _setThemeSystemBtn = new Button { Content = "跟随系统", Style = ResStyle("SegTabBtnStyle"), Padding = new Thickness(10, 2.5, 10, 2.5) };
+            _setThemeSystemBtn.Click += delegate { SetThemeMode("System"); };
             themeSegPanel.Children.Add(_setThemeLightBtn);
             themeSegPanel.Children.Add(_setThemeDarkBtn);
+            themeSegPanel.Children.Add(_setThemeSystemBtn);
             themeSeg.Child = themeSegPanel;
             DockPanel.SetDock(themeSeg, Dock.Right);
             appRow.Children.Add(themeSeg);
@@ -1238,8 +1446,8 @@ namespace NbTodo
             closeLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
             closeRows.Children.Add(closeLbl);
 
-            Border closeSeg = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(2.5), Margin = new Thickness(0, 0, 0, 6) };
-            closeSeg.SetResourceReference(Border.BackgroundProperty, "BgSegTrack");
+            Border closeSeg = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(2.5), Margin = new Thickness(0, 0, 0, 6) };
+            closeSeg.SetResourceReference(Border.BackgroundProperty, "BgSegTrackOnCard");
             UniformGrid closeSegGrid = new UniformGrid { Rows = 1, Columns = 3 };
 
             _setCloseTaskbarBtn = new Button { Content = "最小化任务栏", Style = ResStyle("SegTabBtnStyle"), Padding = new Thickness(4, 3.5, 4, 3.5), FontSize = 11.5 };
@@ -1327,8 +1535,10 @@ namespace NbTodo
         private void RefreshSettingsUI()
         {
             bool dark = IsDark();
-            StyleSegTab(_setThemeLightBtn, !dark);
-            StyleSegTab(_setThemeDarkBtn, dark);
+            bool followSys = IsFollowSystemTheme();
+            StyleSegTab(_setThemeLightBtn, !followSys && !dark);
+            StyleSegTab(_setThemeDarkBtn, !followSys && dark);
+            StyleSegTab(_setThemeSystemBtn, followSys);
 
             // Rebuild accent color circular swatches
             _accentSwatchesPanel.Children.Clear();
@@ -1652,42 +1862,39 @@ namespace NbTodo
 
         private void SyncProjectLists()
         {
-            _isInternalUpdating = true;
-            try
+            if (_projectFilter != "__ALL__")
             {
                 List<string> projects = GetAllProjects();
-
-                _filterProjectCombo.Items.Clear();
-                ComboBoxItem allItem = new ComboBoxItem { Content = "全部项目", Tag = "__ALL__" };
-                _filterProjectCombo.Items.Add(allItem);
-
-                ComboBoxItem selected = allItem;
-                for (int i = 0; i < projects.Count; i++)
-                {
-                    string p = projects[i];
-                    int cnt = 0;
-                    for (int j = 0; j < _data.Tasks.Count; j++)
-                        if (_data.Tasks[j].Project == p) cnt++;
-                    ComboBoxItem item = new ComboBoxItem { Content = string.Format("{0} ({1})", p, cnt), Tag = p };
-                    _filterProjectCombo.Items.Add(item);
-                    if (_projectFilter == p) selected = item;
-                }
-
-                if (selected == allItem) _projectFilter = "__ALL__";
-                _filterProjectCombo.SelectedItem = selected;
+                if (!projects.Contains(_projectFilter)) _projectFilter = "__ALL__";
             }
-            finally
-            {
-                _isInternalUpdating = false;
-            }
+            UpdateFilterButtonsVisual();
         }
 
         private List<TaskItem> SortByCreatedTime(List<TaskItem> source)
         {
             List<TaskItem> list = new List<TaskItem>(source);
             bool asc = _data.Settings.SortAscending;
+            bool byCompleted = string.Equals(_data.Settings.SortField, "CompletedDate", StringComparison.OrdinalIgnoreCase);
+
             list.Sort(delegate(TaskItem a, TaskItem b)
             {
+                if (byCompleted)
+                {
+                    bool aEmpty = string.IsNullOrEmpty(a.CompletedDate);
+                    bool bEmpty = string.IsNullOrEmpty(b.CompletedDate);
+                    if (aEmpty && bEmpty)
+                    {
+                        int fallback = string.CompareOrdinal(a.CreatedDate, b.CreatedDate);
+                        if (fallback == 0) fallback = a.CreatedSeq.CompareTo(b.CreatedSeq);
+                        return fallback;
+                    }
+                    if (aEmpty != bEmpty) return aEmpty ? 1 : -1;
+                    int cCmp = string.CompareOrdinal(a.CompletedDate, b.CompletedDate);
+                    if (cCmp == 0) cCmp = a.CreatedSeq.CompareTo(b.CreatedSeq);
+                    return asc ? cCmp : -cCmp;
+                }
+
+                // Default: strictly by CreatedDate + CreatedSeq (completed tasks never pushed to bottom)
                 int cmp = string.CompareOrdinal(a.CreatedDate, b.CreatedDate);
                 if (cmp == 0) cmp = a.CreatedSeq.CompareTo(b.CreatedSeq);
                 return asc ? cmp : -cmp;
@@ -1713,12 +1920,15 @@ namespace NbTodo
 
             if (_fullStatsText != null)
             {
+                bool hasFilter = _statusFilter != "all" || _projectFilter != "__ALL__" || !string.IsNullOrWhiteSpace(_searchQuery);
                 _fullStatsText.Text = string.Format("共 {0} 项 · 已完成 {1} · 未完成 {2}", total, done, active);
+                if (_btnResetFilter != null)
+                    _btnResetFilter.Visibility = hasFilter ? Visibility.Visible : Visibility.Collapsed;
             }
 
             if (_trayIcon != null)
             {
-                _trayIcon.Text = string.Format("nbtodo（{0} 项未完成）", active);
+                _trayIcon.Text = string.Format("nbTodo（{0} 项未完成）", active);
             }
         }
 
@@ -1785,26 +1995,87 @@ namespace NbTodo
                 return;
             }
 
-            // Single clean iOS Inset Grouped Card with inset hairline separators
+            // Group unfinished tasks by Project with collapsible left-aligned iOS section headers
             bool dark = IsDark();
-            StackPanel rows = new StackPanel();
+            List<string> order = new List<string>();
+            Dictionary<string, List<TaskItem>> groups = new Dictionary<string, List<TaskItem>>();
             for (int i = 0; i < activeOnly.Count; i++)
             {
-                rows.Children.Add(BuildCompactRow(activeOnly[i], dark));
-                if (i < activeOnly.Count - 1)
+                TaskItem t = activeOnly[i];
+                if (!groups.ContainsKey(t.Project))
                 {
-                    rows.Children.Add(CreateInsetSeparator(42));
+                    groups[t.Project] = new List<TaskItem>();
+                    order.Add(t.Project);
+                }
+                groups[t.Project].Add(t);
+            }
+
+            for (int gIdx = 0; gIdx < order.Count; gIdx++)
+            {
+                string proj = order[gIdx];
+                List<TaskItem> items = groups[proj];
+                bool folded = _collapsedGroups.ContainsKey(proj) && _collapsedGroups[proj];
+                ProjectColorSet colors = ThemeManager.GetProjectColors(proj, dark);
+
+                Button grpHdr = new Button();
+                grpHdr.Style = ResStyle("GroupHdrBtnStyle");
+                grpHdr.Padding = new Thickness(10, 4, 10, 4);
+                grpHdr.Margin = new Thickness(0, gIdx == 0 ? 0 : 10, 0, 4);
+
+                DockPanel gDock = new DockPanel { LastChildFill = true };
+
+                ContentControl chevron = new ContentControl();
+                chevron.VerticalAlignment = VerticalAlignment.Center;
+                chevron.SetResourceReference(Control.ForegroundProperty, "TextMuted");
+                chevron.Content = ThemeManager.MakeStrokeIcon(folded ? "M 9 6 L 15 12 L 9 18" : "M 6 9 L 12 15 L 18 9", 11.5, 2.0);
+                DockPanel.SetDock(chevron, Dock.Right);
+                gDock.Children.Add(chevron);
+
+                StackPanel gLeft = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                gLeft.Children.Add(new Ellipse { Width = 7.5, Height = 7.5, Fill = colors.Dot, Margin = new Thickness(0, 0, 7, 0) });
+
+                TextBlock pName = new TextBlock { Text = proj, FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+                pName.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+                gLeft.Children.Add(pName);
+
+                Border cntPill = new Border { CornerRadius = new CornerRadius(7), Padding = new Thickness(5.5, 0.5, 5.5, 0.5), VerticalAlignment = VerticalAlignment.Center };
+                cntPill.SetResourceReference(Border.BackgroundProperty, "BgSurface2");
+                TextBlock pCount = new TextBlock { Text = items.Count.ToString(), FontSize = 10.5, FontWeight = FontWeights.Medium };
+                pCount.SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
+                cntPill.Child = pCount;
+                gLeft.Children.Add(cntPill);
+
+                gDock.Children.Add(gLeft);
+                grpHdr.Content = gDock;
+
+                string capturedProj = proj;
+                grpHdr.Click += delegate
+                {
+                    bool curFold = _collapsedGroups.ContainsKey(capturedProj) && _collapsedGroups[capturedProj];
+                    _collapsedGroups[capturedProj] = !curFold;
+                    RenderCompactTasks();
+                };
+                _compactListPanel.Children.Add(grpHdr);
+
+                if (!folded)
+                {
+                    StackPanel rows = new StackPanel();
+                    for (int k = 0; k < items.Count; k++)
+                    {
+                        rows.Children.Add(BuildCompactRow(items[k]));
+                        if (k < items.Count - 1) rows.Children.Add(CreateInsetSeparator(40));
+                    }
+                    _compactListPanel.Children.Add(CreateInsetGroupedCard(rows));
                 }
             }
-            _compactListPanel.Children.Add(CreateInsetGroupedCard(rows));
         }
 
-        private Border BuildCompactRow(TaskItem task, bool dark)
+        private Border BuildCompactRow(TaskItem task)
         {
             Border row = new Border();
             row.CornerRadius = new CornerRadius(10);
             row.Margin = new Thickness(3, 1, 3, 1);
-            row.Padding = new Thickness(9, 9, 9, 9);
+            row.Padding = new Thickness(9, 8.5, 10, 8.5);
             row.Background = Brushes.Transparent;
             row.ToolTip = string.Format("项目：{0}\n添加日期：{1}\n（勾选即自动记录今天为完成日期）", task.Project, task.CreatedDate);
             AttachIosRowHover(row);
@@ -1812,7 +2083,6 @@ namespace NbTodo
             Grid g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             Button chk = BuildCheckButton(false);
             chk.VerticalAlignment = VerticalAlignment.Top;
@@ -1831,19 +2101,13 @@ namespace NbTodo
 
             TextBlock title = new TextBlock();
             title.Text = task.Title;
-            title.FontSize = 13;
+            title.FontSize = 12.5;
             title.FontWeight = FontWeights.Normal;
             title.TextWrapping = TextWrapping.Wrap;
             title.VerticalAlignment = VerticalAlignment.Center;
-            title.Margin = new Thickness(0, 0, 8, 0);
             title.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
             Grid.SetColumn(title, 1);
             g.Children.Add(title);
-
-            Border tag = BuildProjectPill(task.Project, dark, 78);
-            tag.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(tag, 2);
-            g.Children.Add(tag);
 
             row.Child = g;
             return row;
@@ -1852,10 +2116,6 @@ namespace NbTodo
         private void RenderFullTasks()
         {
             _fullListPanel.Children.Clear();
-            bool groupByProj = _data.Settings.GroupByProject;
-
-            _colHeaderProjDef.Width = groupByProj ? new GridLength(0) : new GridLength(94);
-            _colHeaderProjText.Visibility = groupByProj ? Visibility.Collapsed : Visibility.Visible;
 
             string q = (_searchQuery ?? "").Trim().ToLowerInvariant();
             List<TaskItem> filtered = new List<TaskItem>();
@@ -1889,92 +2149,87 @@ namespace NbTodo
                 return;
             }
 
+            // Always grouped cleanly by Project with strict left-aligned iOS section headers
             bool dark = IsDark();
-            if (!groupByProj)
+            List<string> order = new List<string>();
+            Dictionary<string, List<TaskItem>> groups = new Dictionary<string, List<TaskItem>>();
+            for (int i = 0; i < filtered.Count; i++)
             {
-                StackPanel rows = new StackPanel();
-                for (int i = 0; i < filtered.Count; i++)
+                TaskItem t = filtered[i];
+                if (!groups.ContainsKey(t.Project))
                 {
-                    rows.Children.Add(BuildFullRow(filtered[i], true, dark));
-                    if (i < filtered.Count - 1) rows.Children.Add(CreateInsetSeparator(42));
+                    groups[t.Project] = new List<TaskItem>();
+                    order.Add(t.Project);
                 }
-                _fullListPanel.Children.Add(CreateInsetGroupedCard(rows));
+                groups[t.Project].Add(t);
             }
-            else
+
+            for (int gIdx = 0; gIdx < order.Count; gIdx++)
             {
-                List<string> order = new List<string>();
-                Dictionary<string, List<TaskItem>> groups = new Dictionary<string, List<TaskItem>>();
-                for (int i = 0; i < filtered.Count; i++)
+                string proj = order[gIdx];
+                List<TaskItem> items = groups[proj];
+                int doneCnt = 0;
+                for (int k = 0; k < items.Count; k++) if (items[k].IsCompleted) doneCnt++;
+                bool folded = _collapsedGroups.ContainsKey(proj) && _collapsedGroups[proj];
+                ProjectColorSet colors = ThemeManager.GetProjectColors(proj, dark);
+
+                Button grpHdr = new Button();
+                grpHdr.Style = ResStyle("GroupHdrBtnStyle");
+                grpHdr.Padding = new Thickness(12, 5, 12, 5);
+                grpHdr.Margin = new Thickness(0, gIdx == 0 ? 4 : 12, 0, 4);
+
+                DockPanel gDock = new DockPanel { LastChildFill = true };
+
+                // Right-aligned crisp vector chevron
+                ContentControl chevron = new ContentControl();
+                chevron.VerticalAlignment = VerticalAlignment.Center;
+                chevron.SetResourceReference(Control.ForegroundProperty, "TextMuted");
+                chevron.Content = ThemeManager.MakeStrokeIcon(folded ? "M 9 6 L 15 12 L 9 18" : "M 6 9 L 12 15 L 18 9", 12, 2.0);
+                DockPanel.SetDock(chevron, Dock.Right);
+                gDock.Children.Add(chevron);
+
+                // Strictly Left-aligned dot + Project Name + compact count (0/2)
+                StackPanel gLeft = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                Ellipse dot = new Ellipse { Width = 8, Height = 8, Fill = colors.Dot, Margin = new Thickness(0, 0, 8, 0) };
+                gLeft.Children.Add(dot);
+
+                TextBlock pName = new TextBlock { Text = proj, FontSize = 12.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+                pName.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+                gLeft.Children.Add(pName);
+
+                Border cntPill = new Border { CornerRadius = new CornerRadius(7), Padding = new Thickness(6, 1, 6, 1), VerticalAlignment = VerticalAlignment.Center };
+                cntPill.SetResourceReference(Border.BackgroundProperty, "BgSurface2");
+                TextBlock pCount = new TextBlock { Text = string.Format("{0}/{1}", doneCnt, items.Count), FontSize = 11, FontWeight = FontWeights.Medium };
+                pCount.SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
+                cntPill.Child = pCount;
+                gLeft.Children.Add(cntPill);
+
+                gDock.Children.Add(gLeft);
+                grpHdr.Content = gDock;
+
+                string capturedProj = proj;
+                grpHdr.Click += delegate
                 {
-                    TaskItem t = filtered[i];
-                    if (!groups.ContainsKey(t.Project))
-                    {
-                        groups[t.Project] = new List<TaskItem>();
-                        order.Add(t.Project);
-                    }
-                    groups[t.Project].Add(t);
-                }
+                    bool curFold = _collapsedGroups.ContainsKey(capturedProj) && _collapsedGroups[capturedProj];
+                    _collapsedGroups[capturedProj] = !curFold;
+                    RenderFullTasks();
+                };
+                _fullListPanel.Children.Add(grpHdr);
 
-                for (int gIdx = 0; gIdx < order.Count; gIdx++)
+                if (!folded)
                 {
-                    string proj = order[gIdx];
-                    List<TaskItem> items = groups[proj];
-                    int doneCnt = 0;
-                    for (int k = 0; k < items.Count; k++) if (items[k].IsCompleted) doneCnt++;
-                    bool folded = _collapsedGroups.ContainsKey(proj) && _collapsedGroups[proj];
-                    ProjectColorSet colors = ThemeManager.GetProjectColors(proj, dark);
-
-                    Button grpHdr = new Button();
-                    grpHdr.Style = ResStyle("IconBtnStyle");
-                    grpHdr.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-                    grpHdr.Padding = new Thickness(10, 4, 10, 4);
-                    grpHdr.Margin = new Thickness(0, gIdx == 0 ? 0 : 12, 0, 4);
-
-                    DockPanel gDock = new DockPanel { LastChildFill = true };
-                    TextBlock arrow = new TextBlock { Text = folded ? "▸" : "▾", FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-                    arrow.SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
-                    DockPanel.SetDock(arrow, Dock.Right);
-                    gDock.Children.Add(arrow);
-
-                    StackPanel gLeft = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-                    Ellipse dot = new Ellipse { Width = 8, Height = 8, Fill = colors.Dot, Margin = new Thickness(0, 0, 7, 0) };
-                    gLeft.Children.Add(dot);
-
-                    TextBlock pName = new TextBlock { Text = proj, FontSize = 12.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 8, 0) };
-                    pName.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
-                    gLeft.Children.Add(pName);
-
-                    TextBlock pCount = new TextBlock { Text = string.Format("已完成 {0}/{1}", doneCnt, items.Count), FontSize = 11.5 };
-                    pCount.SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
-                    gLeft.Children.Add(pCount);
-
-                    gDock.Children.Add(gLeft);
-                    grpHdr.Content = gDock;
-
-                    string capturedProj = proj;
-                    grpHdr.Click += delegate
+                    StackPanel rows = new StackPanel();
+                    for (int k = 0; k < items.Count; k++)
                     {
-                        bool curFold = _collapsedGroups.ContainsKey(capturedProj) && _collapsedGroups[capturedProj];
-                        _collapsedGroups[capturedProj] = !curFold;
-                        RenderFullTasks();
-                    };
-                    _fullListPanel.Children.Add(grpHdr);
-
-                    if (!folded)
-                    {
-                        StackPanel rows = new StackPanel();
-                        for (int k = 0; k < items.Count; k++)
-                        {
-                            rows.Children.Add(BuildFullRow(items[k], false, dark));
-                            if (k < items.Count - 1) rows.Children.Add(CreateInsetSeparator(42));
-                        }
-                        _fullListPanel.Children.Add(CreateInsetGroupedCard(rows));
+                        rows.Children.Add(BuildFullRow(items[k], dark));
+                        if (k < items.Count - 1) rows.Children.Add(CreateInsetSeparator(46));
                     }
+                    _fullListPanel.Children.Add(CreateInsetGroupedCard(rows));
                 }
             }
         }
 
-        private Border BuildFullRow(TaskItem task, bool showProjCol, bool dark)
+        private Border BuildFullRow(TaskItem task, bool dark)
         {
             Border row = new Border();
             row.CornerRadius = new CornerRadius(10);
@@ -1984,9 +2239,8 @@ namespace NbTodo
             AttachIosRowHover(row);
 
             Grid g = new Grid();
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = showProjCol ? new GridLength(94) : new GridLength(0) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(50) });
@@ -2030,17 +2284,7 @@ namespace NbTodo
             Grid.SetColumn(titleHit, 1);
             g.Children.Add(titleHit);
 
-            // Col 2: Capsule Project Tag
-            if (showProjCol)
-            {
-                Border pill = BuildProjectPill(task.Project, dark, 86);
-                pill.HorizontalAlignment = HorizontalAlignment.Center;
-                pill.VerticalAlignment = VerticalAlignment.Center;
-                Grid.SetColumn(pill, 2);
-                g.Children.Add(pill);
-            }
-
-            // Col 3: Created Date
+            // Col 2: Created Date
             Button createdBtn = new Button();
             createdBtn.Style = ResStyle("DateChipBtnStyle");
             createdBtn.Content = task.CreatedDate;
@@ -2048,10 +2292,10 @@ namespace NbTodo
             createdBtn.HorizontalAlignment = HorizontalAlignment.Center;
             createdBtn.VerticalAlignment = VerticalAlignment.Center;
             createdBtn.Click += delegate { OpenDatePopup(task, "CreatedDate", createdBtn); };
-            Grid.SetColumn(createdBtn, 3);
+            Grid.SetColumn(createdBtn, 2);
             g.Children.Add(createdBtn);
 
-            // Col 4: Completed Date
+            // Col 3: Completed Date
             Button compBtn = new Button();
             compBtn.Style = ResStyle("DateChipBtnStyle");
             compBtn.HorizontalAlignment = HorizontalAlignment.Center;
@@ -2070,10 +2314,10 @@ namespace NbTodo
                 compBtn.ToolTip = "点击补填完成日期（将自动标记为已完成）";
             }
             compBtn.Click += delegate { OpenDatePopup(task, "CompletedDate", compBtn); };
-            Grid.SetColumn(compBtn, 4);
+            Grid.SetColumn(compBtn, 3);
             g.Children.Add(compBtn);
 
-            // Col 5: Actions
+            // Col 4: Actions
             StackPanel actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.42 };
             row.MouseEnter += delegate { actions.Opacity = 1.0; };
             row.MouseLeave += delegate { actions.Opacity = 0.42; };
@@ -2099,7 +2343,7 @@ namespace NbTodo
             };
             actions.Children.Add(delBtn);
 
-            Grid.SetColumn(actions, 5);
+            Grid.SetColumn(actions, 4);
             g.Children.Add(actions);
 
             row.Child = g;
@@ -2197,11 +2441,44 @@ namespace NbTodo
             CaptureCurrentBounds();
             _isCollapsed = false;
             _datePopup.IsOpen = false;
+            _statusFilterPopup.IsOpen = false;
+            _projectFilterPopup.IsOpen = false;
             CloseEditOverlay();
             CloseSettingsOverlay();
             _data.Settings.Mode = targetMode;
             ApplyModeLayout(IsCompactMode(), true);
             SaveDataSafe();
+        }
+
+        private void SetBoundsAtomic(double left, double top, double width, double height)
+        {
+            IntPtr hwnd = IsLoaded ? new WindowInteropHelper(this).Handle : IntPtr.Zero;
+            if (hwnd != IntPtr.Zero)
+            {
+                double scaleX = 1.0;
+                double scaleY = 1.0;
+                PresentationSource src = PresentationSource.FromVisual(this);
+                if (src != null && src.CompositionTarget != null)
+                {
+                    scaleX = src.CompositionTarget.TransformToDevice.M11;
+                    scaleY = src.CompositionTarget.TransformToDevice.M22;
+                }
+
+                int pxL = (int)Math.Round(left * scaleX);
+                int pxT = (int)Math.Round(top * scaleY);
+                int pxW = (int)Math.Round(width * scaleX);
+                int pxH = (int)Math.Round(height * scaleY);
+
+                // Single atomic Win32 move+resize prevents in-place expand-then-jump flicker
+                SetWindowPos(hwnd, IntPtr.Zero, pxL, pxT, pxW, pxH, SWP_NOZORDER | SWP_NOACTIVATE);
+            }
+            else
+            {
+                Left = left;
+                Top = top;
+                Width = width;
+                Height = height;
+            }
         }
 
         private void ApplyModeLayout(bool compact, bool saveAfter)
@@ -2213,6 +2490,15 @@ namespace NbTodo
                 _fullView.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
                 _headerRowDef.Height = new GridLength(compact ? CompactHeaderHeight : FullHeaderHeight);
                 _titleText.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+                _headerFullTools.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+
+                // Compact mode keeps only 4 essential viewer buttons: Expand, Lock, Pin, Collapse (no Close button)
+                Visibility fullOnlyVis = compact ? Visibility.Collapsed : Visibility.Visible;
+                _btnTheme.Visibility = fullOnlyVis;
+                _btnSettings.Visibility = fullOnlyVis;
+                _btnTray.Visibility = fullOnlyVis;
+                _btnClose.Visibility = fullOnlyVis;
+                _btnLock.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
 
                 if (compact)
                 {
@@ -2224,6 +2510,17 @@ namespace NbTodo
                     _btnSwitchMode.Content = ThemeManager.MakeStrokeIcon("M 4 14 L 10 14 L 10 20 M 20 10 L 14 10 L 14 4 M 14 10 L 21 3 M 3 21 L 10 14", 12.5, 2.0);
                     _btnSwitchMode.ToolTip = "切换到精简浮窗";
                 }
+
+                _bodyContainer.Visibility = Visibility.Visible;
+                _headerBorder.CornerRadius = new CornerRadius(WindowRadius - 1, WindowRadius - 1, 0, 0);
+                _headerBorder.BorderThickness = new Thickness(0, 0, 0, 1);
+                ApplyCompactLockVisuals();
+                UpdateCollapseIcon();
+
+                // Populate target mode visual tree BEFORE atomic move+resize so first frame is already complete
+                SyncProjectLists();
+                UpdateFilterButtonsVisual();
+                RenderTasks();
 
                 double w = compact ? _data.Settings.CompactWidth : _data.Settings.FullWidth;
                 double h = compact ? _data.Settings.CompactHeight : _data.Settings.FullHeight;
@@ -2255,26 +2552,15 @@ namespace NbTodo
                 if (l < vLeft) l = vLeft + 10;
                 if (t < vTop) t = vTop + 10;
 
-                Width = w;
-                Height = h;
                 _expandedHeight = h;
-                Left = l;
-                Top = t;
-
-                _bodyContainer.Visibility = Visibility.Visible;
-                _headerBorder.CornerRadius = new CornerRadius(WindowRadius - 1, WindowRadius - 1, 0, 0);
-                _headerBorder.BorderThickness = new Thickness(0, 0, 0, 1);
-                SetResizeThumbsVisible(true);
-                UpdateCollapseIcon();
+                ShowInTaskbar = !compact;
+                SetBoundsAtomic(l, t, w, h);
+                if (IsLoaded) UpdateLayout();
             }
             finally
             {
                 _isInternalUpdating = false;
             }
-
-            SyncProjectLists();
-            UpdateFilterButtonsVisual();
-            RenderTasks();
 
             if (saveAfter) SaveDataSafe();
         }
@@ -2298,6 +2584,61 @@ namespace NbTodo
             }
         }
 
+        private bool IsEffectivelyLocked()
+        {
+            return IsCompactMode() && _data.Settings.CompactLocked;
+        }
+
+        private void ToggleCompactLock()
+        {
+            if (!IsCompactMode()) return;
+            _data.Settings.CompactLocked = !_data.Settings.CompactLocked;
+            ApplyCompactLockVisuals();
+            SaveDataSafe();
+            ShowNotice(_data.Settings.CompactLocked ? "已锁定浮窗（防误触）" : "已解锁浮窗");
+        }
+
+        private void ApplyCompactLockVisuals()
+        {
+            bool locked = IsEffectivelyLocked();
+
+            if (_btnLock != null)
+            {
+                if (locked)
+                {
+                    _btnLock.Content = ThemeManager.MakeStrokeIcon(
+                        "M 5 11 L 19 11 A 2 2 0 0 1 21 13 L 21 20 A 2 2 0 0 1 19 22 L 5 22 A 2 2 0 0 1 3 20 L 3 13 A 2 2 0 0 1 5 11 Z M 7 11 L 7 7 A 5 5 0 0 1 17 7 L 17 11",
+                        12.5, 2.1);
+                    _btnLock.SetResourceReference(Button.BackgroundProperty, "AccentSoft");
+                    _btnLock.SetResourceReference(Button.ForegroundProperty, "AccentBrush");
+                    _btnLock.ToolTip = "已锁定防误触（点击解锁）";
+                }
+                else
+                {
+                    _btnLock.Content = ThemeManager.MakeStrokeIcon(
+                        "M 5 11 L 19 11 A 2 2 0 0 1 21 13 L 21 20 A 2 2 0 0 1 19 22 L 5 22 A 2 2 0 0 1 3 20 L 3 13 A 2 2 0 0 1 5 11 Z M 7 11 L 7 7 A 5 5 0 0 1 15.8 4.2",
+                        12.5, 2.0);
+                    _btnLock.Background = Brushes.Transparent;
+                    _btnLock.SetResourceReference(Button.ForegroundProperty, "TextSecondary");
+                    _btnLock.ToolTip = "锁定浮窗（防止误触拖动、缩放与勾选）";
+                }
+            }
+
+            if (_compactListPanel != null)
+            {
+                _compactListPanel.IsHitTestVisible = !locked;
+            }
+
+            // Disable sibling header controls in Compact Mode when locked so only Unlock is clickable
+            bool otherEnabled = !locked;
+            double otherOpacity = locked ? 0.32 : 1.0;
+            if (_btnSwitchMode != null) { _btnSwitchMode.IsEnabled = otherEnabled; _btnSwitchMode.Opacity = otherOpacity; }
+            if (_btnPin != null) { _btnPin.IsEnabled = otherEnabled; _btnPin.Opacity = otherOpacity; }
+            if (_btnCollapse != null) { _btnCollapse.IsEnabled = otherEnabled; _btnCollapse.Opacity = otherOpacity; }
+
+            SetResizeThumbsVisible(!_isCollapsed && !locked);
+        }
+
         private void ToggleTopmost()
         {
             Topmost = !Topmost;
@@ -2310,7 +2651,22 @@ namespace NbTodo
 
         private void ToggleTheme()
         {
-            _data.Settings.Theme = IsDark() ? "Light" : "Dark";
+            // Cycle: Light -> Dark -> System (Follow Windows) -> Light
+            if (IsFollowSystemTheme())
+            {
+                _data.Settings.Theme = "Light";
+                ShowNotice("外观：浅色");
+            }
+            else if (string.Equals(_data.Settings.Theme, "Light", StringComparison.OrdinalIgnoreCase))
+            {
+                _data.Settings.Theme = "Dark";
+                ShowNotice("外观：深色");
+            }
+            else
+            {
+                _data.Settings.Theme = "System";
+                ShowNotice("外观：跟随系统（当前" + (IsDark() ? "深色" : "浅色") + "）");
+            }
             ApplyCurrentColorTheme();
             SaveDataSafe();
         }
@@ -2324,6 +2680,7 @@ namespace NbTodo
                 CaptureCurrentBounds();
                 _isCollapsed = true;
                 _bodyContainer.Visibility = Visibility.Collapsed;
+                _headerFullTools.Visibility = Visibility.Collapsed;
                 _headerBorder.CornerRadius = new CornerRadius(WindowRadius - 1);
                 _headerBorder.BorderThickness = new Thickness(0);
                 double hdrH = IsCompactMode() ? CompactHeaderHeight : FullHeaderHeight;
@@ -2334,10 +2691,11 @@ namespace NbTodo
             {
                 _isCollapsed = false;
                 _bodyContainer.Visibility = Visibility.Visible;
+                _headerFullTools.Visibility = IsCompactMode() ? Visibility.Collapsed : Visibility.Visible;
                 _headerBorder.CornerRadius = new CornerRadius(WindowRadius - 1, WindowRadius - 1, 0, 0);
                 _headerBorder.BorderThickness = new Thickness(0, 0, 0, 1);
                 Height = _expandedHeight > 180 ? _expandedHeight : (IsCompactMode() ? 420 : 560);
-                SetResizeThumbsVisible(true);
+                SetResizeThumbsVisible(!IsEffectivelyLocked());
             }
             UpdateCollapseIcon();
         }
@@ -2362,7 +2720,6 @@ namespace NbTodo
             _isInternalUpdating = true;
             try
             {
-                if (_compactOpacitySlider != null) { _compactOpacitySlider.Value = pct; _compactOpacitySlider.ToolTip = tip; }
                 if (_fullOpacitySlider != null) { _fullOpacitySlider.Value = pct; _fullOpacitySlider.ToolTip = tip; }
             }
             finally
@@ -2378,17 +2735,27 @@ namespace NbTodo
             _shadowEffect.Color = (Color)Application.Current.Resources["ShadowColor"];
             _shadowEffect.Opacity = (double)Application.Current.Resources["ShadowOpacity"];
 
-            if (dark)
+            if (IsFollowSystemTheme())
+            {
+                // Monitor icon for Follow System theme
+                _btnTheme.Content = ThemeManager.MakeStrokeIcon(
+                    "M 3 5 A 2 2 0 0 1 5 3 L 19 3 A 2 2 0 0 1 21 5 L 21 15 A 2 2 0 0 1 19 17 L 5 17 A 2 2 0 0 1 3 15 Z M 8 21 L 16 21 M 12 17 L 12 21",
+                    13.5, 1.9);
+                _btnTheme.ToolTip = "当前外观：跟随系统（点击切换浅色）";
+            }
+            else if (dark)
             {
                 _btnTheme.Content = ThemeManager.MakeStrokeIcon(
                     "M 12 7 A 5 5 0 1 0 12 17 A 5 5 0 1 0 12 7 Z M 12 1 L 12 3 M 12 21 L 12 23 M 4.22 4.22 L 5.64 5.64 M 18.36 18.36 L 19.78 19.78 M 1 12 L 3 12 M 21 12 L 23 12 M 4.22 19.78 L 5.64 18.36 M 18.36 5.64 L 19.78 4.22",
                     13.5, 2.0);
+                _btnTheme.ToolTip = "当前外观：深色（点击切换跟随系统）";
             }
             else
             {
                 _btnTheme.Content = ThemeManager.MakeStrokeIcon(
                     "M 21 12.79 A 9 9 0 1 1 11.21 3 A 7 7 0 0 0 21 12.79 Z",
                     13.5, 2.0);
+                _btnTheme.ToolTip = "当前外观：浅色（点击切换深色）";
             }
 
             if (Topmost)
@@ -2403,28 +2770,104 @@ namespace NbTodo
             }
 
             UpdateCloseButtonTooltip();
+            ApplyCompactLockVisuals();
         }
 
         private void UpdateFilterButtonsVisual()
         {
-            StyleSegTab(_tabAll, _statusFilter == "all");
-            StyleSegTab(_tabActive, _statusFilter == "active");
-            StyleSegTab(_tabDone, _statusFilter == "done");
+            if (_colStatusBtn == null) return;
+            bool dark = IsDark();
 
-            if (_data.Settings.GroupByProject)
+            // 1. Col 0: Status Filter Header (Checkbox column)
+            StackPanel stSp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            if (_statusFilter == "done")
             {
-                _btnGroup.SetResourceReference(Button.BackgroundProperty, "AccentSoft");
-                _btnGroup.SetResourceReference(Button.ForegroundProperty, "AccentBrush");
-                _btnGroup.FontWeight = FontWeights.SemiBold;
+                Border dot = new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 0, 3, 0) };
+                dot.SetResourceReference(Border.BackgroundProperty, "SuccessBrush");
+                dot.Child = ThemeManager.MakeStaticCheckIcon(8, Brushes.White, 3.0);
+                stSp.Children.Add(dot);
+                _colStatusBtn.SetResourceReference(Button.BackgroundProperty, "SuccessSoft");
+                _colStatusBtn.SetResourceReference(Button.ForegroundProperty, "SuccessBrush");
+                _colStatusBtn.ToolTip = "完成状态筛选：仅已完成（点击切换）";
+            }
+            else if (_statusFilter == "active")
+            {
+                Ellipse ring = new Ellipse { Width = 11, Height = 11, StrokeThickness = 1.6, Margin = new Thickness(0, 0, 3, 0) };
+                ring.SetResourceReference(Ellipse.StrokeProperty, "AccentBrush");
+                stSp.Children.Add(ring);
+                _colStatusBtn.SetResourceReference(Button.BackgroundProperty, "AccentSoft");
+                _colStatusBtn.SetResourceReference(Button.ForegroundProperty, "AccentBrush");
+                _colStatusBtn.ToolTip = "完成状态筛选：仅未完成（点击切换）";
             }
             else
             {
-                _btnGroup.SetResourceReference(Button.BackgroundProperty, "BgSurface2");
-                _btnGroup.SetResourceReference(Button.ForegroundProperty, "TextPrimary");
-                _btnGroup.FontWeight = FontWeights.Normal;
+                Ellipse ring = new Ellipse { Width = 11, Height = 11, StrokeThickness = 1.4, Margin = new Thickness(0, 0, 3, 0) };
+                ring.SetResourceReference(Ellipse.StrokeProperty, "TextMuted");
+                stSp.Children.Add(ring);
+                _colStatusBtn.Background = Brushes.Transparent;
+                _colStatusBtn.SetResourceReference(Button.ForegroundProperty, "TextMuted");
+                _colStatusBtn.ToolTip = "完成状态筛选：全部（点击筛选）";
+            }
+            stSp.Children.Add(ThemeManager.MakeStrokeIcon("M 6 9 L 12 15 L 18 9", 9, 2.3));
+            _colStatusBtn.Content = stSp;
+
+            // 2. Col 1: Project Filter Header (Project / Task column)
+            StackPanel pjSp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            if (_projectFilter != "__ALL__")
+            {
+                ProjectColorSet c = ThemeManager.GetProjectColors(_projectFilter, dark);
+                pjSp.Children.Add(new Ellipse { Width = 7, Height = 7, Fill = c.Dot, Margin = new Thickness(0, 0, 5, 0) });
+                pjSp.Children.Add(new TextBlock { Text = _projectFilter, FontSize = 11.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
+                pjSp.Children.Add(ThemeManager.MakeStrokeIcon("M 6 9 L 12 15 L 18 9", 9.5, 2.3));
+                _colProjectBtn.SetResourceReference(Button.BackgroundProperty, "AccentSoft");
+                _colProjectBtn.SetResourceReference(Button.ForegroundProperty, "AccentBrush");
+                _colProjectBtn.ToolTip = "项目筛选：" + _projectFilter + "（点击切换）";
+            }
+            else
+            {
+                pjSp.Children.Add(new TextBlock { Text = "项目 / 任务", FontSize = 11.5, FontWeight = FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
+                pjSp.Children.Add(ThemeManager.MakeStrokeIcon("M 6 9 L 12 15 L 18 9", 9.5, 2.2));
+                _colProjectBtn.Background = Brushes.Transparent;
+                _colProjectBtn.SetResourceReference(Button.ForegroundProperty, "TextMuted");
+                _colProjectBtn.ToolTip = "点击按项目名称筛选（双击任务可编辑）";
+            }
+            _colProjectBtn.Content = pjSp;
+
+            // 3. Col 2 & Col 3: Date Sort Headers
+            bool sortByCreated = !string.Equals(_data.Settings.SortField, "CompletedDate", StringComparison.OrdinalIgnoreCase);
+            bool asc = _data.Settings.SortAscending;
+
+            BuildSortColHeader(_colCreatedSortBtn, "添加日期", sortByCreated, asc, "点击按添加日期切换排序（早期在上 / 最新在上）");
+            BuildSortColHeader(_colCompletedSortBtn, "完成日期", !sortByCreated, asc, "点击按完成日期切换排序");
+        }
+
+        private void BuildSortColHeader(Button btn, string label, bool isActive, bool asc, string tooltip)
+        {
+            StackPanel sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            sp.Children.Add(new TextBlock
+            {
+                Text = label,
+                FontSize = 11.5,
+                FontWeight = isActive ? FontWeights.SemiBold : FontWeights.Medium,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, isActive ? 3 : 0, 0)
+            });
+
+            if (isActive)
+            {
+                string arrowPath = asc ? "M 12 19 L 12 5 M 7 10 L 12 5 L 17 10" : "M 12 5 L 12 19 M 7 14 L 12 19 L 17 14";
+                sp.Children.Add(ThemeManager.MakeStrokeIcon(arrowPath, 10, 2.4));
+                btn.SetResourceReference(Button.ForegroundProperty, "AccentBrush");
+                btn.Background = Brushes.Transparent;
+            }
+            else
+            {
+                btn.SetResourceReference(Button.ForegroundProperty, "TextMuted");
+                btn.Background = Brushes.Transparent;
             }
 
-            _btnSort.Content = _data.Settings.SortAscending ? "添加时间 ↑" : "添加时间 ↓";
+            btn.Content = sp;
+            btn.ToolTip = tooltip;
         }
 
         private void StyleSegTab(Button btn, bool active)
@@ -2510,9 +2953,9 @@ namespace NbTodo
         private void ExportCsvDialog()
         {
             SaveFileDialog dlg = new SaveFileDialog();
-            dlg.Title = "导出 nbtodo 为 CSV 表格";
+            dlg.Title = "导出 nbTodo 为 CSV 表格";
             dlg.Filter = "CSV 表格文件 (*.csv)|*.csv";
-            dlg.FileName = string.Format("nbtodo_{0}.csv", DateTime.Today.ToString("yyyy-MM-dd"));
+            dlg.FileName = string.Format("nbTodo_{0}.csv", DateTime.Today.ToString("yyyy-MM-dd"));
             dlg.InitialDirectory = System.IO.Path.GetDirectoryName(DataStore.GetDataFilePath());
             if (dlg.ShowDialog(this) == true)
             {
@@ -2524,7 +2967,7 @@ namespace NbTodo
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show("导出失败：" + ex.Message, "nbtodo", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show("导出失败：" + ex.Message, "nbTodo", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             }
         }
@@ -2533,6 +2976,7 @@ namespace NbTodo
 
         private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
+            if (IsEffectivelyLocked()) return;
             if (e.ClickCount == 2)
             {
                 ToggleCollapse();
@@ -2579,31 +3023,34 @@ namespace NbTodo
 
             thumb.DragDelta += delegate(object s, DragDeltaEventArgs e)
             {
-                double minW = IsCompactMode() ? 260 : 580;
+                double minW = IsCompactMode() ? 220 : 580;
                 double minH = IsCompactMode() ? 220 : 390;
+
+                double nl = Left;
+                double nt = Top;
+                double nw = Width;
+                double nh = Height;
 
                 if (dx == 1)
                 {
-                    double nw = Width + e.HorizontalChange;
-                    if (nw >= minW) Width = nw;
+                    if (nw + e.HorizontalChange >= minW) nw += e.HorizontalChange;
                 }
                 else if (dx == -1)
                 {
-                    double nw = Width - e.HorizontalChange;
-                    if (nw >= minW) { Left += e.HorizontalChange; Width = nw; }
+                    if (nw - e.HorizontalChange >= minW) { nl += e.HorizontalChange; nw -= e.HorizontalChange; }
                 }
 
                 if (dy == 1)
                 {
-                    double nh = Height + e.VerticalChange;
-                    if (nh >= minH) Height = nh;
+                    if (nh + e.VerticalChange >= minH) nh += e.VerticalChange;
                 }
                 else if (dy == -1)
                 {
-                    double nh = Height - e.VerticalChange;
-                    if (nh >= minH) { Top += e.VerticalChange; Height = nh; }
+                    if (nh - e.VerticalChange >= minH) { nt += e.VerticalChange; nh -= e.VerticalChange; }
                 }
-                _expandedHeight = Height;
+
+                _expandedHeight = nh;
+                SetBoundsAtomic(nl, nt, nw, nh);
             };
 
             thumb.DragCompleted += delegate
@@ -2629,7 +3076,7 @@ namespace NbTodo
             try
             {
                 _trayIcon = new WinForms.NotifyIcon();
-                _trayIcon.Text = "nbtodo";
+                _trayIcon.Text = "nbTodo";
                 try
                 {
                     _trayIcon.Icon = Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
@@ -2651,7 +3098,7 @@ namespace NbTodo
                 _trayTopmostMenu.Click += delegate { Dispatcher.Invoke(new Action(ToggleTopmost)); };
                 menu.Items.Add(_trayTopmostMenu);
 
-                menu.Items.Add("切换浅色 / 深色外观", null, delegate { Dispatcher.Invoke(new Action(ToggleTheme)); });
+                menu.Items.Add("切换浅色 / 深色 / 跟随系统", null, delegate { Dispatcher.Invoke(new Action(ToggleTheme)); });
                 menu.Items.Add("设置...", null, delegate
                 {
                     Dispatcher.Invoke(new Action(delegate { RestoreFromTray(); OpenSettingsOverlay(); }));
@@ -2683,7 +3130,7 @@ namespace NbTodo
 
         public void RestoreFromTray()
         {
-            ShowInTaskbar = true;
+            ShowInTaskbar = !IsCompactMode();
             Show();
             if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
             Activate();
@@ -2701,6 +3148,8 @@ namespace NbTodo
             if (e.Key == Key.Escape)
             {
                 if (_datePopup.IsOpen) { _datePopup.IsOpen = false; e.Handled = true; }
+                else if (_statusFilterPopup.IsOpen) { _statusFilterPopup.IsOpen = false; e.Handled = true; }
+                else if (_projectFilterPopup.IsOpen) { _projectFilterPopup.IsOpen = false; e.Handled = true; }
                 else if (_settingsOverlay.Visibility == Visibility.Visible) { CloseSettingsOverlay(); e.Handled = true; }
                 else if (_editOverlay.Visibility == Visibility.Visible) { CloseEditOverlay(); e.Handled = true; }
             }
@@ -2738,6 +3187,7 @@ namespace NbTodo
 
         private void MainWindow_Closed(object sender, EventArgs e)
         {
+            SystemEvents.UserPreferenceChanged -= OnSystemUserPreferenceChanged;
             if (_trayIcon != null)
             {
                 _trayIcon.Visible = false;

@@ -28,14 +28,16 @@ namespace NbTodo
 
     public class AppSettings
     {
-        public string Theme { get; set; }           // "Light" or "Dark"
+        public string Theme { get; set; }           // "Light", "Dark", or "System"
         public string AccentColor { get; set; }     // "Blue"|"Indigo"|"Purple"|"Pink"|"Orange"|"Green"|"Teal"
         public string BgPreset { get; set; }        // "Default"|"Pure"|"Warm"|"Sky"|"Mint"|"Lavender"
         public string CloseBehavior { get; set; }   // "MinimizeToTaskbar"|"MinimizeToTray"|"Exit"
         public string Mode { get; set; }            // "Compact" or "Full"
         public bool Topmost { get; set; }
+        public bool CompactLocked { get; set; }
         public double Opacity { get; set; }         // 0.45 .. 1.0
         public bool GroupByProject { get; set; }
+        public string SortField { get; set; }       // "CreatedDate" or "CompletedDate"
         public bool SortAscending { get; set; }     // true = 早期在上 (default)
         public string LastProject { get; set; }
 
@@ -51,14 +53,16 @@ namespace NbTodo
 
         public AppSettings()
         {
-            Theme = "Light";
+            Theme = "System";
             AccentColor = "Blue";
             BgPreset = "Default";
             CloseBehavior = "MinimizeToTaskbar";
             Mode = "Full"; // First run starts in Full mode so user can add tasks right away; subsequent runs restore last mode
             Topmost = true;
+            CompactLocked = false;
             Opacity = 0.96;
-            GroupByProject = false;
+            GroupByProject = true;
+            SortField = "CreatedDate";
             SortAscending = true; // 早期在上
             LastProject = "";
 
@@ -128,6 +132,7 @@ namespace NbTodo
                 if (string.IsNullOrWhiteSpace(data.Settings.AccentColor)) data.Settings.AccentColor = "Blue";
                 if (string.IsNullOrWhiteSpace(data.Settings.BgPreset)) data.Settings.BgPreset = "Default";
                 if (string.IsNullOrWhiteSpace(data.Settings.CloseBehavior)) data.Settings.CloseBehavior = "MinimizeToTaskbar";
+                if (string.IsNullOrWhiteSpace(data.Settings.SortField)) data.Settings.SortField = "CreatedDate";
                 if (data.Settings.Opacity < 0.45 || data.Settings.Opacity > 1.0)
                     data.Settings.Opacity = 0.96;
                 if (data.Settings.CompactWidth < 240) data.Settings.CompactWidth = 350;
@@ -253,8 +258,10 @@ namespace NbTodo
             sb.AppendFormat("    \"CloseBehavior\": \"{0}\",\r\n", EscapeJson(s.CloseBehavior));
             sb.AppendFormat("    \"Mode\": \"{0}\",\r\n", EscapeJson(s.Mode));
             sb.AppendFormat("    \"Topmost\": {0},\r\n", s.Topmost ? "true" : "false");
+            sb.AppendFormat("    \"CompactLocked\": {0},\r\n", s.CompactLocked ? "true" : "false");
             sb.AppendFormat("    \"Opacity\": {0},\r\n", Num(s.Opacity));
             sb.AppendFormat("    \"GroupByProject\": {0},\r\n", s.GroupByProject ? "true" : "false");
+            sb.AppendFormat("    \"SortField\": \"{0}\",\r\n", EscapeJson(s.SortField));
             sb.AppendFormat("    \"SortAscending\": {0},\r\n", s.SortAscending ? "true" : "false");
             sb.AppendFormat("    \"LastProject\": \"{0}\",\r\n", EscapeJson(s.LastProject));
             sb.AppendFormat("    \"CompactLeft\": {0},\r\n", Num(s.CompactLeft));
